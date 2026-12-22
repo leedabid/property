@@ -1,0 +1,24 @@
+/* 자료 파일(?v=버전)은 한 번 받으면 다시 받지 않는다. 앱 파일은 새 버전을 먼저 확인하고, 연결이 없으면 보관본을 쓴다. */
+const C = 'apt-1';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  const v = u.searchParams.get('v');
+  e.respondWith((async () => {
+    const c = await caches.open(C);
+    if (v) { const hit = await c.match(e.request); if (hit) return hit; }
+    try {
+      const r = await fetch(e.request, v ? {} : { cache: 'no-cache' });
+      if (r.ok) {
+        const copy = r.clone();
+        e.waitUntil((async () => {
+          await c.put(e.request, copy);
+          if (v) for (const k of await c.keys()) { const o = new URL(k.url).searchParams.get('v'); if (o && o !== v) await c.delete(k); }
+        })());
+      }
+      return r;
+    } catch (err) { const hit = await c.match(e.request); if (hit) return hit; throw err; }
+  })());
+});

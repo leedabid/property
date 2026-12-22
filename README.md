@@ -1,0 +1,24 @@
+# 아파트 찾기
+
+조건을 고르면 서울·경기 아파트를 카카오맵 위에 점수로 보여 주는 웹앱입니다. 서버가 없고, 빌드 과정도 없습니다. 이 폴더를 그대로 올리면 동작합니다.
+
+- 카카오 JavaScript 키는 코드에 넣지 않습니다. 앱을 처음 열 때 입력하고, 그 브라우저에만 저장됩니다.
+- 카카오에서 받은 시설 개수는 저장하지 않습니다.
+- 개인 기록(관심 단지, 가격, 메모)은 브라우저에만 저장됩니다.
+
+## 파일
+
+- `index.html`, `app.js`, `app.css`, `sw.js`: 앱
+- `data/index.json`: 시·군·구와 동 목록, `data/search.json`: 검색용, `data/<코드>.json`: 시·군·구별 단지
+- `tools/`: 자료를 다시 만드는 스크립트
+
+## 자료 다시 만들기
+
+`tools/fetch.py`로 Overture Maps 자료를, AWS 공개 저장소에서 Copernicus DEM을 받은 뒤 `python tools/build_data.py <받은 폴더> data`를 실행합니다.
+
+## 출처와 라이선스
+
+- 단지, 역, 학교, 버스정류장, 공원, 도로, 행정구역: © OpenStreetMap 기여자, Overture Maps Foundation. `data/` 폴더의 자료는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다.
+- 일부 학교와 단지 이름: Overture Places (CDLA Permissive 2.0)
+- 경사: Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- 지도와 시설 개수: 카카오맵 API

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1D3A8A">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>아파트 찾기</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://dapi.kakao.com">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <main id="screen"></main>
+  <section id="mapview" aria-label="지도에서 찾기" hidden>
+    <div id="mapwrap">
+      <div id="map"></div>
+      <div id="nomap" hidden></div>
+      <div id="topbar"></div>
+      <div id="pin" aria-hidden="true" hidden><b>직장</b><i></i></div>
+      <div id="ctl"></div>
+    </div>
+    <div id="panel"></div>
+  </section>
+  <nav id="nav" aria-label="메뉴"></nav>
+  <div id="over"></div>
+  <input type="file" id="restore" accept=".json,application/json" hidden>
+  <div id="toast" role="status" hidden></div>
+</div>
+<noscript>이 앱은 자바스크립트를 켜야 열려요.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
