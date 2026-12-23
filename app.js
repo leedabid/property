@@ -771,7 +771,7 @@ const ACT = {
   zin: () => K.map.setLevel(K.map.getLevel() - 1, { animate: true }), zout: () => K.map.setLevel(K.map.getLevel() + 1, { animate: true }),
   sky: () => { S.sky = !S.sky; K.map.setMapTypeId(S.sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); drawMap(); },
   here: () => { if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => goTo(p.coords.latitude, p.coords.longitude, 4), () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
-  retry, reload: () => { S.err = ''; if (!IX) return boot(); if (S.view === 'map' && K.map) return idle(); const A = areaOf(S.area); if (A) loadGu(A.g).then(draw, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); },
+  retry, reload: () => { S.err = ''; if (!IX) return boot(); if (S.view === 'map' && K.map) return idle(); if (poolMiss().length) return loadPool().then(() => { need(pool()); draw(); }); const A = areaOf(S.area); if (A) loadGu(A.g).then(draw, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); },
   det: (id) => openDet(id), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); },
   scope: (v) => { S.scope = v; S.more = 30; S.top = null; drawScreen(); const b = $('.scopes [aria-pressed=true]'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' }); },
   price: () => { S.top = ranking().ok.slice(0, 5).filter((r) => !info(r.c.id).p).map((r) => r.c.id); if (!S.top.length) return; S.pi = 0; S.dp = S.da = S.dh = S.dy = ''; S.back = false; S.view = 'price'; draw(); }, skip: nextPrice,
