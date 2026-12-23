@@ -230,7 +230,7 @@ for p in P:
     slope.append(max(abs(at(a) - at(a + math.pi)) for a in np.arange(4) * math.pi / 4) / 6)
 
 # ---------- 세대수·준공연도 (있을 때만) ----------
-info = {}; rebdate = ''
+info, link = {}, {}; rebdate = ''
 if os.path.exists(f'{W}/reb.csv'):
     from match_reb import match
     rebdate = open(f'{W}/reb.date').read().strip()          # 받은 파일 이름 끝의 날짜 (예: 2026-08-31)
@@ -238,7 +238,7 @@ if os.path.exists(f'{W}/reb.csv'):
     a, b = shapely.STRtree(metric(shapely.from_wkb([x['geometry'] for x in named]))).query(MG, predicate='dwithin', distance=80)
     roads = [set() for _ in cand]
     for p, q in zip(a, b): roads[p].add(nm(named[q]).replace(' ', ''))
-    info = match(f'{W}/reb.csv', cand, gus, gi, dong, roads)[0]
+    info, link = match(f'{W}/reb.csv', cand, gus, gi, dong, roads)
     print('세대수 연결', len(info), '/', N)
 
 # ---------- 저장 ----------
@@ -271,6 +271,9 @@ for k, g in enumerate(gus):
     ring = shapely.simplify(max(shapely.get_parts(g['g']), key=shapely.area), .0015)
     idx.append(dict(c=code, n=g['n'], city=g['city'], sido=g['sido'], k=len(rows), p=[round(c.y, 5), round(c.x, 5)], b=[round(v, 4) for v in (b[1], b[0], b[3], b[2])], d=dd,
                     r=[[round(y, 4), round(x, 4)] for x, y in ring.exterior.coords]))
+if link:                                             # tools/prices.py 가 실거래가를 단지에 붙일 때 쓴다: 구 → 단지 id → [이름, 지번 열쇠...]
+    json.dump({('s' if gus[k]['sido'] == '서울' else 'g') + f'{k:02d}': {cand[i]['id']: [cand[i]['n'], *link[i]] for i in sorted(link) if gi[i] == k} for k in range(len(gus))},
+              open(f'{OUT}/link.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 stations = {}
 for x, p in zip(st, shapely.point_on_surface(geo(st))):
     if any(shapely.contains(g['g'], p) for g in gus): stations.setdefault(stn(nm(x)), [round(p.y, 5), round(p.x, 5)])

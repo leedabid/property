@@ -1,0 +1,39 @@
+name: 실거래가 매일 받기
+on:
+  schedule:
+    - cron: '17 21 * * *'          # 한국 시각 매일 아침 6시 17분
+  workflow_dispatch:
+  push:
+    paths: [tools/prices.py, data/link.json, .github/workflows/prices.yml]
+permissions:
+  contents: write
+concurrency: prices
+jobs:
+  prices:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_KEY: ${{ secrets.DATA_GO_KR_KEY != '' }}
+    steps:
+      - if: env.HAS_KEY != 'true'
+        run: echo "::warning::DATA_GO_KR_KEY 비밀값이 아직 없어 건너뜁니다."
+      - if: env.HAS_KEY == 'true'
+        uses: actions/checkout@v4
+      - if: env.HAS_KEY == 'true'
+        name: 지난 결과 가져오기
+        run: git fetch --depth 1 origin prices && git worktree add --detach ../prices FETCH_HEAD || mkdir ../prices
+      - if: env.HAS_KEY == 'true'
+        name: 받아서 단지에 연결
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python tools/prices.py ../prices
+      - if: env.HAS_KEY == 'true'
+        name: prices 브랜치에 올리기 (기록이 쌓이지 않게 늘 커밋 하나만 둔다)
+        run: |
+          mkdir ../up && cp -r ../prices/raw ../prices/p ../up/ && cd ../up
+          git init -q -b prices && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "실거래가 $(TZ=Asia/Seoul date +%F)"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" prices
+        env:
+          TOKEN: ${{ github.token }}

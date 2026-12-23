@@ -36,7 +36,7 @@ def rows(path):
         m = re.match(r'(.*[로길])\s*(\d+(?:-\d+)?)', r['도로명주소'])
         num = lambda k: int(re.sub(r'\D', '', r[k]) or 0)
         y = int((re.sub(r'\D', '', r['사용승인일']) + '0000')[:4])
-        yield dict(gu=w[1], dong={stem(x) for x in w[2:4] if re.search('[동읍면가리로]$', x)}, road=squash(m[1]) if m else '', no=m[2] if m else '',
+        yield dict(key=f"{r['필지고유번호'][:4]}|{' '.join(w[2:-1])}|{w[-1]}", gu=w[1], dong={stem(x) for x in w[2:4] if re.search('[동읍면가리로]$', x)}, road=squash(m[1]) if m else '', no=m[2] if m else '',
                    bd=num('동수'), hh=num('세대수'), yr=y if 1950 < y < 2100 else 0, names=names(r['단지명_공시가격'], r['단지명_건축물대장'], r['단지명_도로명주소']))
 
 def like(a, b):
@@ -51,7 +51,7 @@ def like(a, b):
             elif best < 1 and len(p) > 2 and len(set(p) & set(q)) * 2 > len(set(p)) and difflib.SequenceMatcher(None, p, q).ratio() >= .7: best = max(best, 1)
     return best
 
-def match(path, cand, gus, gi, dong, roads, skip=()):
+def match(path, cand, gus, gi, dong, roads):
     R = [r for r in rows(path) if r['hh']]
     known = {r['gu'] for r in R}
     def place(g):                                                  # '수원시 팔달구' 는 자료에 '수원팔달구', 새로 생긴 화성시의 구는 '화성시' 로 적혀 있다
@@ -59,7 +59,7 @@ def match(path, cand, gus, gi, dong, roads, skip=()):
         return k if k in known else g['city']
     by_gu = collections.defaultdict(list)
     for i, r in enumerate(R): by_gu[r['gu']].append(i)
-    out, how, used = {}, {}, set()
+    out, used = {}, set()
     pairs = collections.defaultdict(list)                          # 단지마다 이름이나 주소가 닿는 후보와 단서
     for c, x in enumerate(cand):
         t = x['tag']; st, no = squash(t.get('addr:street')), squash(t.get('addr:housenumber'))
@@ -80,8 +80,7 @@ def match(path, cand, gus, gi, dong, roads, skip=()):
         ('길+동+동수', lambda e: e['road'] and e['dong'] and e['bd'] and e['big']),
         ('구에서 하나뿐인 이름', lambda e: e['s'] == 3 and e['long']),
     ]
-    for name, ok in steps:
-        if name in skip: continue
+    for _, ok in steps:
         hit = collections.defaultdict(list)
         for c, ps in pairs.items():
             if c in out: continue
@@ -91,16 +90,17 @@ def match(path, cand, gus, gi, dong, roads, skip=()):
                 if len(h) > 1: h = [i for i in h if e[i]['bd']]
             if len(h) == 1: hit[h[0]].append(c)
         for i, cs in hit.items():
-            if len(cs) == 1: out[cs[0]] = i; how[cs[0]] = name; used.add(i)
+            if len(cs) == 1: out[cs[0]] = i; used.add(i)
     # 한 단지가 동마다 따로 등록된 경우: 동 수의 합이 지도와 같으면 더하고, 확인되지 않으면 비운다
     twin = collections.defaultdict(set)
     for i, r in enumerate(R):
         for n in r['names']: twin[r['gu'], r['road'].split('로')[0], n].add(i)
-    info = {}
+    info, link = {}, {}                                            # link: 실거래가를 붙일 때 쓰는 '지역코드 4자리|법정동|지번'
     for c, i in list(out.items()):
         r, nb = R[i], len(cand[c]['b'])
         same = {i} | {j for n in r['names'] for j in twin[r['gu'], r['road'].split('로')[0], n] if R[j]['dong'] & r['dong'] and abs(R[j]['yr'] - r['yr']) <= 1}
-        if len(same) > 1 and nb >= 2 and sum(R[j]['bd'] for j in same) == nb and not (same - {i}) & used: info[c] = sum(R[j]['hh'] for j in same), r['yr']
-        elif nb >= 3 and (r['bd'] == 1 or len(same) > 1 and r['bd'] < nb / 2): del out[c], how[c]
-        else: info[c] = r['hh'], r['yr']
-    return info, out, how, R
+        if len(same) > 1 and nb >= 2 and sum(R[j]['bd'] for j in same) == nb and not (same - {i}) & used:
+            info[c] = sum(R[j]['hh'] for j in same), r['yr']; link[c] = sorted({R[j]['key'] for j in same})
+        elif nb >= 3 and (r['bd'] == 1 or len(same) > 1 and r['bd'] < nb / 2): continue
+        else: info[c] = r['hh'], r['yr']; link[c] = [r['key']]
+    return info, link
