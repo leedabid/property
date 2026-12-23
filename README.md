@@ -20,5 +20,6 @@
 
 - 단지, 역, 학교, 버스정류장, 공원, 도로, 행정구역: © OpenStreetMap 기여자, Overture Maps Foundation. `data/` 폴더의 자료는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다.
 - 일부 학교와 단지 이름: Overture Places (CDLA Permissive 2.0)
+- 세대수, 준공연도: [한국부동산원 공동주택 단지 식별정보](https://www.data.go.kr/data/15106861/fileData.do) (2026-08-31 기준, 이용허락범위 제한 없음). 주소·이름·길 이름으로 연결했고, 확실하지 않은 단지는 비워 둡니다.
 - 경사: Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 지도와 시설 개수: 카카오맵 API

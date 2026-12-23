@@ -2,7 +2,8 @@
 
 입력(work 폴더의 parquet): tools/fetch.py 로 받은 Overture Maps 자료
 고도: Copernicus DEM GLO-30 (work/dem/*.tif)
-선택: work/reb.csv (한국부동산원_공동주택 단지 식별정보) 가 있으면 세대수·준공연도를 붙인다.
+선택: work/reb.csv (한국부동산원_공동주택 단지 식별정보_기본정보) 와 work/reb.date (기준일) 가 있으면 세대수·준공연도를 붙인다.
+     https://www.data.go.kr/data/15106861/fileData.do
 출력: data/index.json, data/search.json, data/<구코드>.json
 """
 import sys, os, re, json, math, hashlib, collections, datetime
@@ -232,7 +233,12 @@ for p in P:
 info = {}; rebdate = ''
 if os.path.exists(f'{W}/reb.csv'):
     from match_reb import match
-    info, rebdate = match(f'{W}/reb.csv', cand, P, gus, gi, dong)
+    rebdate = open(f'{W}/reb.date').read().strip()          # 받은 파일 이름 끝의 날짜 (예: 2026-08-31)
+    named = [x for x in table('seg', ['geometry', 'subtype', 'names']) if x['subtype'] == 'road' and x['names']]
+    a, b = shapely.STRtree(metric(shapely.from_wkb([x['geometry'] for x in named]))).query(MG, predicate='dwithin', distance=80)
+    roads = [set() for _ in cand]
+    for p, q in zip(a, b): roads[p].add(nm(named[q]).replace(' ', ''))
+    info = match(f'{W}/reb.csv', cand, gus, gi, dong, roads)[0]
     print('세대수 연결', len(info), '/', N)
 
 # ---------- 저장 ----------
@@ -241,7 +247,7 @@ def year(t):
 short = lambda s: re.sub(r'^(서울|경기)\S*\s', '', s)[:24]
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
-    if f.endswith('.json'): os.remove(f'{OUT}/{f}')
+    if f.endswith('.json') and not f.endswith('.b.json'): os.remove(f'{OUT}/{f}')
 idx, search, allrows = [], [], []
 stn = lambda n: n if n.endswith('역') else re.sub(r'\s*\(.*\)$', '', n) + '역'
 for k, g in enumerate(gus):
