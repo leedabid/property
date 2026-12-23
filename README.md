@@ -9,12 +9,14 @@
 ## 파일
 
 - `index.html`, `app.js`, `app.css`, `sw.js`: 앱
-- `data/index.json`: 시·군·구와 동 목록, `data/search.json`: 검색용, `data/<코드>.json`: 시·군·구별 단지
+- `data/index.json`: 시·군·구와 동 목록, `data/search.json`: 검색용, `data/<코드>.json`: 시·군·구별 단지, `data/<코드>.b.json`: 동 경계
 - `tools/`: 자료를 다시 만드는 스크립트
 
 ## 자료 다시 만들기
 
-`tools/fetch.py`로 Overture Maps 자료를, AWS 공개 저장소에서 Copernicus DEM을 받은 뒤 `python tools/build_data.py <받은 폴더> data`를 실행합니다.
+`tools/fetch.py`로 Overture Maps 자료를, AWS 공개 저장소에서 Copernicus DEM을 받은 뒤 `python tools/build_data.py <받은 폴더> data`를 실행합니다. 이어서 `python tools/build_dong.py <받은 폴더> data`로 동 경계를 만듭니다. `build_data.py`가 `data/`를 비우므로 순서를 지켜야 합니다.
+
+경계가 공개되지 않은 동은 단지를 나눈 규칙을 넓이로 바꾼 대략적인 범위이고, 앱에서 점선으로 그립니다.
 
 ## 출처와 라이선스
 
