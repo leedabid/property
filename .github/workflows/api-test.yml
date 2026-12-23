@@ -1,0 +1,15 @@
+name: API 접속 시험
+on:
+  push:
+    branches: [claude/price-api-test]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 키 없이 접속만 확인
+        run: |
+          for i in 1 2 3; do
+            curl -sS -m 30 -w '\nHTTP %{http_code} %{time_total}s\n' 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev?LAWD_CD=11680&DEAL_YMD=202611&serviceKey=none' | head -c 600 || true
+          done
