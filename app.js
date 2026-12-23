@@ -608,7 +608,7 @@ function vRank() {
   const l = poolAreas(), pk = picks(), A = areaOf(l[0]), h = `<div class="head"><h1>추천</h1>${A ? '<button class="link" data-act="reg">지역 바꾸기</button>' : ''}</div>${cbar()}`;
   if (!A) return h + '<div class="body"><h2>아직 고른 지역이 없어요</h2><button class="btn pri" data-act="reg">지역 고르기</button></div>';
   if (poolMiss().length) return h + `<div class="body"><h2>${S.err ? '단지 자료를 못 받았어요' : '단지 자료를 받고 있어요'}</h2>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div>`;
-  const R = ranking(), many = pk.length > 1, blank = [...new Set(R.ok.flatMap((r) => r.un))], wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N);
+  const R = ranking(), many = pk.length > 1, self = (x) => !IX.reb || x === '가격' || x === '평수', un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N);
   const top = R.ok.slice(0, 5), done = top.filter((r) => info(r.c.id).p).length;
   const chips = (r) => {
     const a = r.rows.slice().sort((x, y) => y.s - x.s);
@@ -617,6 +617,7 @@ function vRank() {
   return h + `<div class="body"><h2 style="font-size:17px">${l.length > 1 ? `관심지역 ${l.length}곳을 합친 순위` : `${esc(guName(A.g))} ${esc(A.n)} 순위`}</h2>
 ${many ? `<div class="scopes"><button class="opt" data-act="scope" data-v="all" aria-pressed="${l.length > 1}">전체</button>${pk.map((a) => `<button class="opt" data-act="scope" data-v="${a}" aria-pressed="${l.length === 1 && l[0] === a}">${esc(areaOf(a).n)}</button>`).join('')}</div>` : ''}
 ${blank.length ? `<div class="warn" style="padding:10px 12px"><span>${blank.join(', ')} 조건은 직접 적은 단지에만 적용돼요. 아직 안 적은 곳도 목록에 남아 있어요.</span></div>` : ''}
+${lack.length ? `<div class="warn" style="padding:10px 12px"><span>${lack.map((x) => `${x} 자료가 없는 단지 ${R.ok.filter((r) => r.un.includes(x)).length}곳`).join(', ')}은 빼지 않고 목록에 남겨 뒀어요.</span></div>` : ''}
 ${wait && !K.on ? `<div class="warn"><span>시설 개수는 카카오 지도를 켜야 받아 와요. 지금은 나머지 항목으로만 계산했어요.</span><button class="link" data-act="view" data-v="map">켜기</button></div>` : wait ? '<div class="warn" style="padding:10px 12px">시설 개수를 받는 중이라 순위가 바뀔 수 있어요.</div>' : lost ? '<div class="warn"><span>일부 시설 개수를 못 받았어요.</span><button class="link" data-act="retry">다시 받기</button></div>' : ''}
 ${done < top.length && !wait ? `<div class="box blue"><b style="font-size:16px">상위 ${top.length}곳의 가격과 평수를 확인해 볼까요?</b><span class="sub">${P.fl.price ? `적은 가격이 ${P.fl.price}억을 넘으면 목록에서 빠져요.` : '적은 가격은 목록과 비교표에 나와요.'}</span><button class="btn pri" data-act="price">확인 시작 (${done}/${top.length})</button></div>` : ''}
 ${R.ok.length ? '' : `<div class="box"><b>조건에 맞는 단지가 없어요</b><span class="sub">필수 기준을 넓히거나 관심지역을 더 담아 보세요.</span></div>`}
