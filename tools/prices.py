@@ -59,18 +59,19 @@ def months(today, n):
         out.append(f'{y}{m:02d}'); y, m = (y, m - 1) if m > 1 else (y - 1, 12)
     return out
 
-def attach(link, raw):
-    """지번으로 단지를 찾는다. 한 지번에 단지가 여럿이면 이름이 가장 비슷한 하나에만 붙인다"""
+def attach(link, raw, year):
+    """지번으로 단지를 찾는다. 한 지번에 단지가 여럿이면 이름이 가장 비슷한 하나에만 붙이고, 이름도 준공연도도 다르면 붙이지 않는다"""
     at = collections.defaultdict(list)
     for gu, l in link.items():
         for i, (n, *keys) in l.items():
             for k in keys: at[k].append((gu, i, names(n) or {norm(n)}))
     out = {gu: collections.defaultdict(lambda: collections.defaultdict(list)) for gu in link}; hit = miss = 0
     for code, rows in raw:
-        for umd, jibun, apt, ar, day, won, fl, _ in rows:
+        for umd, jibun, apt, ar, day, won, fl, built in rows:
             c = at.get(f'{code[:4]}|{umd}|{jibun}', [])
             if len(c) > 1:
                 s = sorted(((like(x[2], names(apt)), x) for x in c), key=lambda t: -t[0]); c = [s[0][1]] if s[0][0] > s[1][0] else []
+            if c and built and year.get(c[0][1]) and abs(built - year[c[0][1]]) > 2 and not like(c[0][2], names(apt)): c = []
             if not c: miss += 1; continue
             hit += 1; out[c[0][0]][c[0][1]][int(ar)].append([day, won, fl])
     return out, hit, miss
@@ -102,8 +103,9 @@ def main(d):
         if f[:6] not in want: os.remove(f'{d}/raw/{f}')
     for ym in want:
         with open(f'{d}/raw/{ym}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(old[ym], ensure_ascii=False, separators=(',', ':')).encode(), mtime=0))
-    link = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../data/link.json')))
-    out, hit, miss = attach(link, [(c, r) for ym in want for c, r in old[ym].items()])
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../data')
+    link = json.load(open(f'{data}/link.json')); year = {r[0]: r[7] for gu in link for r in json.load(open(f'{data}/{gu}.json'))['rows']}
+    out, hit, miss = attach(link, [(c, r) for ym in want for c, r in old[ym].items()], year)
     n = 0; last = ''
     for gu, l in out.items():
         o = {}
