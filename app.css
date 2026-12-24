@@ -38,6 +38,7 @@ svg{display:block;flex:none}
 .seg button:first-child[aria-pressed=true]{background:#E3E7EE;color:var(--ink)}
 .item{border-bottom:1px solid var(--line);padding:6px 0}
 .lim{display:flex;flex-direction:column;margin-top:8px;padding:10px 14px;border-radius:8px;background:var(--soft);color:var(--navy)}
+#app .cnt{margin:8px 0 6px}#app .cnt input{width:84px;height:44px;text-align:center;font-weight:700;color:var(--ink)}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#C5CCD8}
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#C5CCD8}
@@ -73,6 +74,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .cbar span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #ctl{position:absolute;right:10px;bottom:28px;z-index:5;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(20,32,58,.22)}
 #ctl button{width:44px;height:44px;border:0;border-bottom:1px solid var(--line);background:#fff;display:grid;place-items:center;font-size:13px;font-weight:600}
+#ctl [aria-pressed=true]{background:var(--navy);color:#fff}
+.hkey{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:6px 12px;border-top:1px solid var(--line);font-size:12px}
+.hkey span{display:flex;align-items:center;gap:4px}.hkey i{width:12px;height:12px;border-radius:3px}
 #pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center}
 #pin b{padding:6px 12px;border-radius:8px;background:var(--navy);color:#fff}#pin i{width:3px;height:16px;background:var(--navy)}
 /* 카카오 로고를 가리지 않도록 카드는 지도 아래에 둔다. 높이를 고정해 지도가 흔들리지 않게 한다 */
@@ -91,6 +95,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .lb.out .c{border:1.5px dashed #7A849B;border-radius:4px;background:var(--bg);box-shadow:none;color:var(--sub);font-size:12px;padding:1px 6px}
 .lb.sel .c{border:2px solid var(--navy)}
 .t3{background:var(--navy);color:#fff}.t2{background:var(--yel);color:var(--ink)}.t1{background:var(--grey);color:#fff}.t0{background:#E3E7EE;color:var(--ink)}
+.h1{background:#1F7A5C;color:#fff}.h2{background:var(--yel);color:var(--ink)}.h3{background:#B4472E;color:#fff}
+.lb.fade{opacity:.6}
 .cl{min-height:44px;padding:5px 11px;border:2px solid var(--navy);border-radius:10px;background:#fff;line-height:1.3;box-shadow:0 2px 6px rgba(20,32,58,.22);font-size:12px;color:var(--sub);white-space:nowrap}
 .cl b{display:block;font-size:14px;color:var(--ink)}
 .cl.slim{min-height:0;padding:2px 5px;border:0;border-radius:6px;background:rgba(255,255,255,.88);box-shadow:none}
