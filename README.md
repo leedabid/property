@@ -20,7 +20,7 @@
 
 ## 실거래가 매일 받기
 
-`.github/workflows/prices.yml`이 매일 아침 6시 17분(한국 시각)에 `tools/prices.py`로 국토교통부 실거래가를 받아 `prices` 브랜치에 올리고, 앱은 그 파일을 읽습니다. 저장소 비밀값 `DATA_GO_KR_KEY`에 공공데이터포털 일반 인증키가 필요합니다. 단지는 `data/link.json`의 지번으로 찾습니다.
+`.github/workflows/prices.yml`이 매일 새벽 3시 17분(한국 시각, 몇 시간 늦어질 수 있음)에 `tools/prices.py`로 국토교통부 실거래가를 받아 `prices` 브랜치에 올리고, 앱은 그 파일을 읽습니다. 저장소 비밀값 `DATA_GO_KR_KEY`에 공공데이터포털 일반 인증키가 필요합니다. 단지는 `data/link.json`의 지번으로 찾습니다.
 
 ## 출처와 라이선스
 

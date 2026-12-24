@@ -1,7 +1,7 @@
 name: 실거래가 매일 받기
 on:
   schedule:
-    - cron: '17 21 * * *'          # 한국 시각 매일 아침 6시 17분
+    - cron: '17 18 * * *'          # 한국 시각 새벽 3시 17분. GitHub 가 몇 시간 늦게 시작하기도 해서 아침보다 일찍 잡는다
   workflow_dispatch:
   push:
     paths: [tools/prices.py, data/link.json, .github/workflows/prices.yml]
