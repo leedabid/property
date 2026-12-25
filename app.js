@@ -80,14 +80,14 @@ let warned = false;
 const save = () => { if (!write(SK, JSON.stringify(P)) && !warned) { warned = true; say('이 브라우저에 저장할 수 없어요. 창을 닫으면 기록이 사라져요'); } };
 
 /* ---------- 상태 ---------- */
-const S = { view: P.seenFirst ? 'map' : 'cond', over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, more: 30, err: '' };
+const S = { view: P.seenFirst ? 'map' : 'cond', over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
 const BD = new Map();                // 구 번호 -> 동 경계
 let SR = null;                       // 검색 자료
 
-const say = (t) => { const e = $('#toast'); e.textContent = t; e.hidden = false; e.style.bottom = S.pick && !S.over ? 'calc(46% + 74px)' : ''; clearTimeout(say.t); say.t = setTimeout(() => { e.hidden = true; }, 2800); };
+const say = (t, undo) => { const e = $('#toast'); e.textContent = t; e.classList.toggle('undo', !!undo); if (undo) e.insertAdjacentHTML('beforeend', '<button data-act="undo">되돌리기</button>'); e.hidden = false; e.style.bottom = S.pick && !S.over ? 'calc(46% + 74px)' : S.over === 'detail' || S.over === 'reg' ? '150px' : ''; clearTimeout(say.t); say.t = setTimeout(() => { e.hidden = true; }, undo ? 6000 : 2800); };
 
 /* ---------- 자료 ---------- */
 async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
@@ -138,7 +138,14 @@ function pickAdd(l) {
   if (add.length && room > 0) setPicks([...picks(), ...add.slice(0, room)]);
 }
 const pickDel = (l) => setPicks(picks().filter((a) => !l.includes(a)));
-const pickFlip = (a) => (picked(a) ? pickDel([a]) : pickAdd([a]));
+/* 빼기는 바로 하고, 잘못 눌렀을 때를 위해 되돌리기를 함께 보여 준다 */
+let undoAreas = null;
+function pickDrop(l) {
+  const gone = l.filter(picked); if (!gone.length) return;
+  undoAreas = { l: picks(), scope: S.scope }; pickDel(gone);
+  say(gone.length > 1 ? `${gone.length}곳을 뺐어요` : `${areaOf(gone[0]).n}을 뺐어요`, true);
+}
+const pickFlip = (a) => (picked(a) ? pickDrop([a]) : pickAdd([a]));
 const guAreas = (i) => IX.gu[i].d.map((_, j) => i + ':' + j);
 /* 추천할 지역: 관심지역 전체나 그중 하나, 없으면 지금 보는 동 */
 const poolAreas = () => (!picks().length ? (S.area ? [S.area] : []) : S.scope !== 'all' && picked(S.scope) ? [S.scope] : picks());
@@ -565,7 +572,7 @@ function drawNoMap() {
 const hillKey = () => `<div class="hkey">${tier() === 'apt' ? '<b>주변 경사</b>' + HILL.map(([c, l, t], i) => `<span><i class="${c}"></i>${t} ${i < 2 ? `~${l}%` : `${HILL[1][1]}% 넘음`}</span>`).join('') : '확대하면 단지마다 경사(%)가 보여요'}</div>`;
 function drawMap() {
   if (S.view !== 'map') return;
-  const pk = picks(), A = areaOf(S.area), t = S.pick ? `<div class="s"><b class="grow" style="padding-left:14px;font-size:16px">관심지역 고르기</b><button class="find" style="flex:none" data-act="find">${ic(I.search, 18)}이름으로 찾기</button><button class="icon" data-act="nopick" aria-label="고르기 닫기">${ic(I.x, 20)}</button></div>` : `<div class="s"><button class="area" data-act="reg"><span>${esc(pk.length > 1 ? `관심지역 ${pk.length}곳` : pk.length ? areaOf(pk[0]).n : A ? A.n : '지역 고르기')}</span>${ic(I.down, 16)}</button><button class="find" data-act="find">${ic(I.search, 18)}동, 역, 아파트 찾기</button></div>${cbar()}${S.hill && K.map ? hillKey() : ''}`;
+  const pk = picks(), A = areaOf(S.area), t = S.pick ? `<div class="s"><b class="grow" style="padding-left:14px;font-size:16px">관심지역 고르기</b><button class="find" style="flex:none" data-act="find">${ic(I.search, 18)}이름으로 찾기</button><button class="icon" data-act="nopick" aria-label="고르기 닫기">${ic(I.x, 20)}</button></div>` : `<div class="s"><button class="area" data-act="${pk.length ? 'areas' : 'reg'}"><span>${esc(pk.length > 1 ? `관심지역 ${pk.length}곳` : pk.length ? areaOf(pk[0]).n : A ? A.n : '지역 고르기')}</span>${ic(I.down, 16)}</button><button class="find" data-act="find">${ic(I.search, 18)}동, 역, 아파트 찾기</button></div>${cbar()}${S.hill && K.map ? hillKey() : ''}`;
   const tb = $('#topbar'); tb.hidden = !!S.pin; if (tb.h !== t) tb.innerHTML = tb.h = t;
   $('#pin').hidden = !S.pin; $('#ctl').hidden = !K.on;
   const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
@@ -575,7 +582,10 @@ function drawMap() {
   if (p.h !== h) { const o = p.querySelector('.plist'), y = o && p.k === S.fg + '/' + S.sido ? o.scrollTop : 0; p.innerHTML = p.h = h; const n = p.querySelector('.plist'); if (n) n.scrollTop = y; const c = p.querySelector('.sel'); if (c) c.scrollLeft = 1e5; }
   p.k = S.fg + '/' + S.sido;
 }
-const selChips = () => picks().map((a) => `<button data-act="flip" data-v="${a}" aria-label="${esc(areaOf(a).n)} 빼기">${esc(areaOf(a).n)}${ic(I.x, 14)}</button>`).join('');
+const byGu = (l) => { const g = new Map(); for (const a of l) { const i = +a.split(':')[0]; g.has(i) ? g.get(i).push(a) : g.set(i, [a]); } return [...g]; };
+/* 구를 통째로 담았으면 칩 하나로 묶어 한 번에 뺄 수 있게 한다 */
+const selChips = () => byGu(picks()).map(([i, l]) => (l.length > 1 && l.length === IX.gu[i].d.length ? `<button data-act="drop" data-v="g${i}" aria-label="${esc(guName(i))} 전체 빼기">${esc(IX.gu[i].n)} 전체${ic(I.x, 16)}</button>` : l.map((a) => `<button data-act="drop" data-v="${a}" aria-label="${esc(areaOf(a).n)} 빼기">${esc(areaOf(a).n)}${ic(I.x, 16)}</button>`).join(''))).join('');
+const selRow = () => `<div class="row selr"><div class="sel">${selChips()}</div>${picks().length > 1 ? `<button class="link" data-act="areas">${picks().length}곳 정리</button>` : ''}</div>`;
 const areaChip = (a) => { const x = areaOf(a), on = picked(a); return `<button class="opt ck" data-act="flip" data-v="${a}" aria-pressed="${on}">${esc(x.n)} <small>${x.k}</small></button>`; };
 /* 지도 아래 목록. 지도가 움직이면 가운데에 있는 구의 동으로 바뀐다 */
 function pickPanel() {
@@ -589,7 +599,7 @@ function pickPanel() {
     list = `<div class="wrap">${IX.gu.map((x, i) => [x, i]).filter(([x]) => (x.sido === '서울') === (S.sido === 0)).map(([, i]) => { const n = guAreas(i).filter(picked).length; return `<button class="opt ck" data-act="spot" data-v="g${i}">${esc(guName(i))}${n ? ` <small class="n">${n}</small>` : ''}</button>`; }).join('')}</div>`;
   }
   const k = l.reduce((n, a) => n + areaOf(a).k, 0);
-  return `${l.length ? `<div class="sel">${selChips()}</div>` : '<span class="sub hint">살고 싶은 동을 누르면 담겨요. 여러 곳을 담아도 돼요.</span>'}<div class="row between ph">${head}</div><div class="plist">${list}</div><div class="row pf">${l.length ? '<button class="btn" data-act="clear">모두 빼기</button>' : ''}<button class="btn pri grow" data-act="donepick"${l.length ? '' : ' disabled'}>${l.length ? `${l.length}곳 보기 · 단지 ${k.toLocaleString()}곳` : '동을 1곳 이상 골라 주세요'}</button></div>`;
+  return `${l.length ? `${selRow()}` : '<span class="sub hint">살고 싶은 동을 누르면 담겨요. 여러 곳을 담아도 돼요.</span>'}<div class="row between ph">${head}</div><div class="plist">${list}</div><div class="row pf">${l.length ? '<button class="btn" data-act="drop" data-v="all">모두 빼기</button>' : ''}<button class="btn pri grow" data-act="donepick"${l.length ? '' : ' disabled'}>${l.length ? `${l.length}곳 보기 · 단지 ${k.toLocaleString()}곳` : '동을 1곳 이상 골라 주세요'}</button></div>`;
 }
 /* 관심지역이 있으면 그 전체를, 없으면 지금 보는 동을 요약한다 */
 const rankB = () => { const n = picks().length; return `<button class="btn pri grow" style="min-height:42px" data-act="view" data-v="rank">${n ? (n > 1 ? `관심지역 ${n}곳 ` : esc(areaOf(picks()[0]).n) + ' ') : ''}추천 보기</button>`; };
@@ -611,7 +621,7 @@ function panel(A) {
   if (!nCond()) return `<b class="t">${esc(A.n)} · 단지 ${A.k}곳</b><span class="sub">조건을 고르면 점수로 추천해 드려요.</span><button class="btn pri" style="min-height:42px" data-act="view" data-v="cond">조건 고르기</button>`;
   const rs = inArea(S.area).map(evalC), wait = rs.filter((r) => r.wait).length, lost = rs.some((r) => r.n + r.wait < r.N), ok = rs.filter((r) => !r.out && !r.hold);
   if (wait) return `<b class="t">${esc(A.n)} 점수를 매기는 중이에요</b><div class="bar"><i style="width:${Math.round(100 * (rs.length - wait) / rs.length)}%;background:var(--navy)"></i></div><span class="sub">${rs.length}곳 중 ${rs.length - wait}곳 끝. 기다리는 동안 단지를 눌러 볼 수 있어요.</span>`;
-  return `<b class="t">${esc(A.n)} · 조건에 맞는 단지 ${ok.length}곳</b>${lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '담김 ✓' : '+ 지역 담기'}</button>${rankB()}</div>`;
+  return `<b class="t">${esc(A.n)} · 조건에 맞는 단지 ${ok.length}곳</b>${lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '지역 빼기' : '+ 지역 담기'}</button>${rankB()}</div>`;
 }
 
 const endT = (k, v) => ({ s: v + '%', w: v + 'km' }[D[k].k] || m(v));
@@ -650,7 +660,7 @@ function ranking() {
 }
 const mini = (r) => `<button class="mini" data-act="det" data-v="${esc(r.c.id)}"><b>${esc(r.c.s)}</b><span class="sub" style="text-align:right">${esc(r.out || r.hold)}</span></button>`;
 function vRank() {
-  const l = poolAreas(), pk = picks(), A = areaOf(l[0]), h = `<div class="head"><h1>추천</h1>${A ? '<button class="link" data-act="reg">지역 바꾸기</button>' : ''}</div>${cbar()}`;
+  const l = poolAreas(), pk = picks(), A = areaOf(l[0]), h = `<div class="head"><h1>추천</h1>${A ? `<button class="link" data-act="${pk.length ? 'areas' : 'reg'}">지역 바꾸기</button>` : ''}</div>${cbar()}`;
   if (!A) return h + '<div class="body"><h2>아직 고른 지역이 없어요</h2><button class="btn pri" data-act="reg">지역 고르기</button></div>';
   if (poolMiss().length) return h + `<div class="body"><h2>${S.err ? '단지 자료를 못 받았어요' : '단지 자료를 받고 있어요'}</h2>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div>`;
   const R = ranking(), many = pk.length > 1, self = (x) => (x === '가격' || x === '평수' ? !TX : !IX.reb), un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N);
@@ -661,6 +671,7 @@ function vRank() {
   };
   return h + `<div class="body"><h2 style="font-size:17px">${l.length > 1 ? `관심지역 ${l.length}곳을 합친 순위` : `${esc(guName(A.g))} ${esc(A.n)} 순위`}</h2>
 ${many ? `<div class="scopes"><button class="opt" data-act="scope" data-v="all" aria-pressed="${l.length > 1}">전체</button>${pk.map((a) => `<button class="opt" data-act="scope" data-v="${a}" aria-pressed="${l.length === 1 && l[0] === a}">${esc(areaOf(a).n)}</button>`).join('')}</div>` : ''}
+${many && l.length === 1 ? `<button class="btn" data-act="drop" data-v="${l[0]}">${esc(A.n)} 빼기</button>` : ''}
 ${blank.length ? `<div class="warn" style="padding:10px 12px"><span>${blank.join(', ')} 조건은 직접 적은 단지에만 적용돼요. 아직 안 적은 곳도 목록에 남아 있어요.</span></div>` : ''}
 ${lack.length ? `<div class="warn" style="padding:10px 12px"><span>${lack.map((x) => `${x === '가격' ? '최근 1년 실거래가' : x === '평수' ? '고른 평수의 최근 1년 거래가' : x + ' 자료가'} 없는 단지 ${R.ok.filter((r) => r.un.includes(x)).length}곳`).join(', ')}은 빼지 않고 목록에 남겨 뒀어요.</span></div>` : ''}
 ${wait && !K.on ? `<div class="warn"><span>시설 개수는 카카오 지도를 켜야 받아 와요. 지금은 나머지 항목으로만 계산했어요.</span><button class="link" data-act="view" data-v="map">켜기</button></div>` : wait ? '<div class="warn" style="padding:10px 12px">시설 개수를 받는 중이라 순위가 바뀔 수 있어요.</div>' : lost ? '<div class="warn"><span>일부 시설 개수를 못 받았어요.</span><button class="link" data-act="retry">다시 받기</button></div>' : ''}
@@ -718,7 +729,7 @@ function vTools() {
 /* ---------- 겹쳐 뜨는 화면 ---------- */
 function drawOver() {
   const e = $('#over'), f = document.activeElement, keep = e.contains(f) && f.dataset.in ? [f.dataset.in, f.selectionStart] : null, b = e.querySelector('.body'), top = b && e.dataset.v === S.over + S.tab + S.det ? b.scrollTop : 0;
-  e.innerHTML = S.over ? { reg: oReg, work: oWork, detail: oDetail }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
+  e.innerHTML = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
   const n = e.querySelector('.body'); if (n) n.scrollTop = top;
   if (keep) { const i = e.querySelector(`[data-in="${keep[0]}"]`); if (i) { i.focus(); try { i.setSelectionRange(keep[1], keep[1]); } catch { /* 숫자 칸 */ } } }
 }
@@ -756,7 +767,17 @@ function oReg() {
         + (K.on ? `<button class="btn row" style="justify-content:center" data-act="here">${ic(I.loc)}지금 있는 곳에서 보기</button>` : '');
     }
   }
-  return `<div class="full"><div class="head" style="border:0;padding-right:8px"><h1>어느 지역을 볼까요?</h1>${closeB}</div>${field('q', S.q, '동, 역, 아파트 이름')}${S.q.trim() ? '' : `<div class="tabs">${['서울', '경기도'].map((t, i) => `<button data-act="sido" data-v="${i}" aria-pressed="${S.sido === i}">${t}</button>`).join('')}</div>`}<div class="body" style="padding:16px 12px">${h}</div>${picks().length && !S.q.trim() ? `<div class="foot col"><div class="sel">${selChips()}</div><button class="btn pri" data-act="donereg">관심지역 ${picks().length}곳 추천 보기</button></div>` : ''}</div>`;
+  return `<div class="full"><div class="head" style="border:0;padding-right:8px"><h1>어느 지역을 볼까요?</h1>${closeB}</div>${field('q', S.q, '동, 역, 아파트 이름')}${S.q.trim() ? '' : `<div class="tabs">${['서울', '경기도'].map((t, i) => `<button data-act="sido" data-v="${i}" aria-pressed="${S.sido === i}">${t}</button>`).join('')}</div>`}<div class="body" style="padding:16px 12px">${h}</div>${picks().length && !S.q.trim() ? `<div class="foot col">${selRow()}<button class="btn pri" data-act="donereg">관심지역 ${picks().length}곳 추천 보기</button></div>` : ''}</div>`;
+}
+/* 담은 지역 정리. 뺀 줄도 닫을 때까지 자리에 남겨 두어 바로 다시 담을 수 있다 */
+function oAreas() {
+  const n = picks().length, k = picks().reduce((t, a) => t + areaOf(a).k, 0);
+  const b = (v, on, t) => `<button class="btn ${on ? 'rm' : 'pri'}" data-act="${on ? 'arm' : 'aback'}" data-v="${v}" aria-label="${esc(t)} ${on ? '빼기' : '다시 담기'}">${on ? '빼기' : '다시 담기'}</button>`;
+  const h = byGu(S.arl).map(([i, l]) => {
+    const on = l.some(picked);
+    return `<div class="arg"><div class="row between"><h2>${esc(guName(i))}</h2>${l.length > 1 ? `<button class="link" data-act="${on ? 'arm' : 'aback'}" data-v="g${i}">${on ? '모두 빼기' : '모두 다시 담기'}</button>` : ''}</div>${l.map((a) => { const x = areaOf(a), y = picked(a); return `<div class="row between ar${y ? '' : ' gone'}"><span><b>${esc(x.n)}</b> <span class="sub">단지 ${x.k}곳</span></span>${b(a, y, x.n)}</div>`; }).join('')}</div>`;
+  }).join('');
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="담은 지역"><div class="row" style="padding:12px 6px 8px 16px"><div class="grow"><h2 style="font-size:19px">담은 지역 ${n}곳</h2><span class="sub">${n ? `단지 ${k.toLocaleString()}곳에서 추천해요` : '모두 뺐어요. 다시 담거나 새로 골라 주세요'}</span></div>${n > 1 ? '<button class="link" data-act="arm" data-v="all">모두 빼기</button>' : ''}${closeB}</div><div class="body" style="padding-top:4px">${h}</div><div class="foot">${S.pick ? '' : '<button class="btn" data-act="reg">지역 더 담기</button>'}<button class="btn pri grow" data-act="close">완료</button></div></div></div>`;
 }
 function oWork() {
   const l = S.wq.trim() ? search(S.wq) : [];
@@ -804,14 +825,25 @@ function setWork(n, lat, lng) { P.work = { n, lat, lng }; save(); S.pin = null; 
 function startPin(n, lat, lng) { S.pin = n || true; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (K.map) { K.map.setLevel(4); if (lat) K.map.setCenter(new kakao.maps.LatLng(lat, lng)); } }
 function nextPrice() { S.dp = S.da = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }
 
+const areaSet = (v, l) => (v === 'all' ? l : v[0] === 'g' ? l.filter((a) => a.startsWith(v.slice(1) + ':')) : [v]);
+function redrawAreas() { if (S.over) drawOver(); else if (S.view === 'map' && K.map) idle(); else draw(); if (S.view === 'rank' && !S.over) loadPool().then(() => { need(pool()); drawScreen(); }); }
+/* 지역 정리는 열었던 화면으로 돌아간다 */
+function closeOver() {
+  const was = S.over; S.over = was === 'areas' ? S.back2 : ''; draw();
+  if (was === 'areas') redrawAreas();
+}
 const ACT = {
-  view: (v) => view(v), close: () => { S.over = ''; draw(); }, reg: () => (K.on ? openPick() : openReg()), pickon: () => openPick(), nopick: () => endPick(false), donepick: () => endPick(true), donereg: () => { S.scope = 'all'; view('rank'); }, find: () => openReg(true),
+  view: (v) => view(v), close: () => { closeOver(); }, reg: () => (K.on ? openPick() : openReg()), pickon: () => openPick(), nopick: () => endPick(false), donepick: () => endPick(true), donereg: () => { S.scope = 'all'; view('rank'); }, find: () => openReg(true),
   lv: (v, k) => { P.lv[k] = +v; if (!P.lv[k]) delete P.lv[k]; S.top = null; save(); drawScreen(); if (k === 'wk' && +v && !P.work) ACT.wk(); },
   py: (v) => { P.fl.py = pyToggle(P.fl.py, pyBand(+v)); S.top = null; save(); drawScreen(); },
   reset: () => { P.lv = {}; for (const k in FL) P.fl[k] = 0; S.top = null; save(); drawScreen(); say('조건을 모두 껐어요'); },
   flip: (a) => { pickFlip(a); if (S.over === 'reg') drawOver(); else { if (!S.pick && picked(a)) say(`${areaOf(a).n}을 관심지역에 담았어요`); if (K.map) idle(); else draw(); } },
-  guall: () => { const i = S.over === 'reg' ? S.gu : S.fg, l = guAreas(i); l.every(picked) ? pickDel(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
-  clear: () => { setPicks([]); drawMap(); }, up: () => focusAll((g) => (g.sido === '서울') === (S.sido === 0)), psido: (v) => { S.sido = +v; focusAll((g) => (g.sido === '서울') === (S.sido === 0)); drawMap(); },
+  drop: (v) => { pickDrop(areaSet(v, picks())); redrawAreas(); },
+  undo: () => { if (!undoAreas) return; setPicks([...new Set([...undoAreas.l, ...picks()])].slice(0, MAXA)); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
+  areas: () => { if (!picks().length) return ACT.reg(); S.back2 = S.over; S.arl = picks(); S.over = 'areas'; $('#toast').hidden = true; drawOver(); },
+  arm: (v) => { pickDel(areaSet(v, S.arl)); drawOver(); }, aback: (v) => { pickAdd(areaSet(v, S.arl)); drawOver(); },
+  guall: () => { const i = S.over === 'reg' ? S.gu : S.fg, l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
+  up: () => focusAll((g) => (g.sido === '서울') === (S.sido === 0)), psido: (v) => { S.sido = +v; focusAll((g) => (g.sido === '서울') === (S.sido === 0)); drawMap(); },
   spot: (v) => { const k = v.slice(1); if (v[0] === 'd') { if (S.pick) { pickFlip(k); drawMap(); } else goArea(k); } else if (v[0] === 'g') focusGu(+k); else focusAll((g) => (k === '서울' ? g.sido === '서울' : g.city === k)); },
   fl: (v, k) => { P.fl[k] = +v; save(); drawScreen(); },
   key: () => { const v = $('#key').value.trim(); if (!/^[0-9a-z]{20,64}$/i.test(v)) return say('키 모양이 달라요. JavaScript 키를 그대로 붙여 넣어 주세요'); if (!write(KK, v)) return say('이 브라우저에는 키를 저장할 수 없어요'); $('#key').blur(); K.state = ''; kakaoStart(); },
@@ -902,7 +934,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.over) 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.view === 'price') drawScreen(); });
 /* 뒤로 가기: 겹친 화면부터 닫고, 그다음 지도로 */
 history.replaceState({ b: 1 }, ''); history.pushState({ b: 2 }, '');
-addEventListener('popstate', () => { if (S.over) S.over = ''; else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.pin) { S.pin = null; S.view = 'cond'; } else if (S.view === 'price') S.view = 'rank'; else if (S.view !== 'map' && P.seenFirst) S.view = 'map'; else return history.back(); history.pushState({ b: 2 }, ''); draw(); if (S.view === 'map') openMap(); });
+addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, ''); return closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.pin) { S.pin = null; S.view = 'cond'; } else if (S.view === 'price') S.view = 'rank'; else if (S.view !== 'map' && P.seenFirst) S.view = 'map'; else return history.back(); history.pushState({ b: 2 }, ''); draw(); if (S.view === 'map') openMap(); });
 
 /* 어디서든 처음 그릴 때는 저장된 화면부터 보여 주고, 자료는 뒤이어 받는다 */
 async function boot() {

@@ -112,11 +112,16 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .wrap{display:flex;flex-wrap:wrap;gap:6px}
 .opt.ck{padding:0 12px;font-size:14px}.opt small{font-size:12px;opacity:.7}.opt small.n{padding:1px 6px;border-radius:9px;background:var(--navy);color:#fff;opacity:1}
 .sel{flex:none;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-.sel button{flex:none;display:flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;border:1px solid var(--navy);border-radius:18px;background:var(--soft);color:var(--navy);font-size:13px;font-weight:600}
+.selr{flex:none;gap:4px}.selr .sel{flex:1;min-width:0}.selr .link{padding:0 4px}
+.sel button{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--navy);border-radius:18px;background:var(--soft);color:var(--navy);font-size:13px;font-weight:600}
 .link.up{display:flex;align-items:center;gap:2px;padding-left:0;font-size:16px}
 .seg.wide button{width:72px;min-height:40px}
 .foot.col{gap:8px}.foot.col .btn{flex:none}
 .scopes{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.scopes .opt{flex:none;padding:0 14px}
+/* 담은 지역 정리 */
+.arg{padding:4px 12px;border:1px solid var(--line);border-radius:12px}.arg h2{line-height:44px}
+.ar{min-height:56px;border-top:1px solid var(--line)}.ar b{font-size:16px}.ar .btn{min-height:44px;min-width:92px}
+.btn.rm{border-color:#B3261E;color:#B3261E}.ar.gone>span{opacity:.6;text-decoration:line-through}
 /* 추천 */
 .card{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%}
 .card .top{display:flex;align-items:center;gap:12px}
@@ -146,6 +151,8 @@ table{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff;fon
 th,td{padding:9px 5px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 thead th{border-bottom:2px solid var(--ink)}tbody th{font-weight:500;color:var(--sub)}td.best{font-weight:700;color:var(--navy)}
 #toast{position:absolute;left:24px;right:24px;bottom:84px;z-index:60;padding:13px 16px;border-radius:10px;background:var(--ink);color:#fff;text-align:center}
+#toast.undo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 6px 6px 16px;text-align:left}
+#toast button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:8px;background:#fff;color:var(--navy);font-weight:700}
 code{padding:2px 6px;border-radius:5px;background:#EEF0F4;word-break:break-all}
 ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
 a{color:var(--navy)}
