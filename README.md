@@ -22,6 +22,8 @@
 
 `.github/workflows/prices.yml`이 매일 새벽 3시 17분(한국 시각, 몇 시간 늦어질 수 있음)에 `tools/prices.py`로 국토교통부 실거래가를 받아 `prices` 브랜치에 올리고, 앱은 그 파일을 읽습니다. 저장소 비밀값 `DATA_GO_KR_KEY`에 공공데이터포털 일반 인증키가 필요합니다. 단지는 `data/link.json`의 지번으로 찾습니다.
 
+앱은 면적마다 가장 최근 거래에서 90일 안에 있는 최근 거래(최대 5건)의 가운데값을 대표 가격으로 씁니다. 추천, 가격 조건, 비교표가 모두 이 값을 씁니다.
+
 ## 출처와 라이선스
 
 - 단지, 역, 학교, 버스정류장, 공원, 도로, 행정구역: © OpenStreetMap 기여자, Overture Maps Foundation. `data/` 폴더의 자료는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다.
