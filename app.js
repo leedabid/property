@@ -85,7 +85,6 @@ setBig();
 
 /* ---------- 상태 ---------- */
 const S = { view: P.seenFirst ? 'map' : 'cond', over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, more: 30, err: '' };
-Object.assign(S, { sort: 'score', prel: null });   // 추천 정렬, 빠른 시작을 누르기 전의 조건
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -665,6 +664,7 @@ function vCond() {
 }
 
 const pool = () => poolAreas().flatMap(inArea);
+Object.assign(S, { sort: 'score', prel: null });   // 추천 정렬, 빠른 시작을 누르기 전의 조건
 /* 정렬: 값이 작은 순서로 놓는다. 값을 모르는 단지는 0 이고 맨 뒤로 보낸다 */
 const SORT = { score: ['점수 높은 순'], price: ['가격 낮은 순', (c) => cost(c).won], per: ['평당가 낮은 순', (c) => cost(c).per], hh: ['세대수 많은 순', (c) => -hhOf(c)], yr: ['새 아파트 순', (c) => -yrOf(c)] };
 function ranking(by = 'score') {
