@@ -84,7 +84,8 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: P.seenFirst ? 'map' : 'cond', over: '', sel: '', det: '', tab: 0, scope: 'all', sort: 'score', prel: null, outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, more: 30, err: '' };
+const S = { view: P.seenFirst ? 'map' : 'cond', over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, more: 30, err: '' };
+Object.assign(S, { sort: 'score', prel: null });   // 추천 정렬, 빠른 시작을 누르기 전의 조건
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
