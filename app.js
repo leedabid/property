@@ -839,7 +839,7 @@ const ACT = {
   reset: () => { P.lv = {}; for (const k in FL) P.fl[k] = 0; S.top = null; save(); drawScreen(); say('조건을 모두 껐어요'); },
   flip: (a) => { pickFlip(a); if (S.over === 'reg') drawOver(); else { if (!S.pick && picked(a)) say(`${areaOf(a).n}을 관심지역에 담았어요`); if (K.map) idle(); else draw(); } },
   drop: (v) => { pickDrop(areaSet(v, picks())); redrawAreas(); },
-  undo: () => { if (!undoAreas) return; setPicks(undoAreas.l); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
+  undo: () => { if (!undoAreas) return; setPicks([...new Set([...undoAreas.l, ...picks()])].slice(0, MAXA)); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
   areas: () => { if (!picks().length) return ACT.reg(); S.back2 = S.over; S.arl = picks(); S.over = 'areas'; $('#toast').hidden = true; drawOver(); },
   arm: (v) => { pickDel(areaSet(v, S.arl)); drawOver(); }, aback: (v) => { pickAdd(areaSet(v, S.arl)); drawOver(); },
   guall: () => { const i = S.over === 'reg' ? S.gu : S.fg, l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
