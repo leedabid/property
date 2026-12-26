@@ -31,7 +31,7 @@ jobs:
       - if: env.HAS_KEY == 'true'
         name: prices 브랜치에 올리기 (기록이 쌓이지 않게 늘 커밋 하나만 둔다)
         run: |
-          mkdir ../up && cp -r ../prices/raw ../prices/p ../up/ && cd ../up
+          mkdir ../up && cp -r ../prices/raw ../prices/p ../prices/h ../up/ && cd ../up
           git init -q -b prices && git add -A
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "실거래가 $(TZ=Asia/Seoul date +%F)"
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" prices
