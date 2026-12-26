@@ -42,6 +42,21 @@ function pyNorm(l) {
 const pyHas = (l, b) => !!l && l.some((x) => x[0] <= b[0] && x[1] >= b[1]);
 const pyToggle = (l, b) => pyNorm(pyHas(l, b) ? l.flatMap((x) => [[x[0], Math.min(x[1], b[0])], [Math.max(x[0], b[1]), x[1]]]) : [...(l || []), b]);
 const pyText = (l) => l.map(([a, b]) => (a <= 0 ? `${b}평 미만` : b >= INF ? `${a}평 이상` : a % 10 === 0 && b === a + 10 ? `${a}평대` : b === a + 1 ? `${a}평` : `${a}~${b - 1}평`)).join(', ');
+/* 가격·세대수·준공연도는 [부터, 까지] 이고 양 끝을 포함한다. 0 은 그쪽 끝을 정하지 않은 것, 통째로 0 이면 끔.
+   st: 막대의 눈금. 첫 눈금은 '아래로 끝 없음', 마지막 눈금은 '위로 끝 없음'이다. 칸에 적으면 눈금 사이 값도 된다 */
+const YR = new Date().getFullYear(), steps = (a, b, s) => Array.from({ length: Math.round((b - a) / s) + 1 }, (_, i) => a + i * s);
+const RG = {
+  price: { u: '억', lo: '이상', hi: '이하', st: [...steps(0, 20, 0.5), ...steps(21, 30, 1)], ends: ['0억', '12.5억', '30억 이상'], ph: ['예: 6', '예: 11.5'], max: 9999 },
+  hh: { u: '세대', lo: '이상', hi: '이하', st: [...steps(0, 1000, 50), ...steps(1100, 2000, 100), 2500, 3000], ends: ['0세대', '800세대', '3,000세대 이상'], ph: ['예: 150', '예: 800'], max: 99999 },
+  yr: { u: '년', lo: '부터', hi: '까지', st: steps(1980, YR, 1), ends: ['1980년 이전', Math.round((1980 + YR) / 2) + '년', YR + '년'], ph: ['예: 2005', '예: 2018'], max: 2100 },
+};
+const rgNorm = (a, b) => (a || b ? (a && b && a > b ? [b, a] : [a, b]) : 0);
+const rgChip = (k, v) => (v ? (k === 'price' ? [0, v] : [v, 0]) : 0);
+const rgIs = (k, v) => String(P.fl[k]) === String(rgChip(k, v));
+const rgHas = (r, v) => v >= r[0] && (!r[1] || v <= r[1]);
+const rgText = (k, [a, b]) => { const f = (v) => (k === 'hh' ? v.toLocaleString() : v), g = RG[k]; return a && b ? (a === b ? f(a) + g.u : `${f(a)}~${f(b)}${g.u}`) : a ? `${f(a)}${g.u} ${k === 'yr' ? '이후' : g.lo}` : `${f(b)}${g.u} ${k === 'yr' ? '이전' : g.hi}`; };
+/* 숫자 하나는 직접 정하기 전 버전의 저장값 */
+const rgAdopt = (k, v) => { const ok = (x) => Math.max(0, Math.min(RG[k].max, num(x))); return Array.isArray(v) ? rgNorm(ok(v[0]), ok(v[1])) : rgChip(k, ok(v)); };
 const CHK = ['낮과 밤의 분위기', '실제로 걸어 본 경사', '햇빛이 드는 정도', '층간소음', '주차 여유'];
 const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '서대문', '종로', '성북', '동대문', '중랑'], ['강서', '마포', '용산', '중구', '성동', '광진', '강동'], ['양천', '영등포', '동작', '서초', '강남', '송파', ''], ['구로', '금천', '관악', '', '', '', '']];
 
@@ -60,7 +75,7 @@ function adopt(o) {
   if (obj(o.lv)) { P.lv = {}; for (const k of KEYS) { const v = num(o.lv[k]) | 0; if (v > 0 && v < 4) P.lv[k] = v; } }
   if (obj(o.lim)) { P.lim = {}; for (const k of KEYS) if (D[k].lim && num(o.lim[k])) P.lim[k] = Math.max(D[k].min, Math.min(D[k].max, D[k].k === 'n' ? Math.round(o.lim[k]) : o.lim[k])); }
   if (obj(o.rad)) { P.rad = {}; for (const k of KEYS) if (D[k].k === 'n' && num(o.rad[k])) P.rad[k] = Math.max(RAD.min, Math.min(RAD.max, Math.round(o.rad[k] / RAD.step) * RAD.step)); }
-  if (obj(o.fl)) for (const k in FL) P.fl[k] = k === 'py' ? pyAdopt(o.fl.py) : Math.max(0, num(o.fl[k]));
+  if (obj(o.fl)) for (const k in FL) P.fl[k] = k === 'py' ? pyAdopt(o.fl.py) : rgAdopt(k, o.fl[k]);
   /* own: 직접 찍었거나 담아 둔 자료에서 고른 직장. 표시가 없는 예전 값은 카카오 검색 결과일 수 있어 쓰지 않고 다시 묻는다 */
   if (obj(o.work) && num(o.work.lat) && num(o.work.lng)) {
     if (o.work.own || o.work.n === '지도에서 고른 곳') { P.work = { n: String(o.work.n || '직장').slice(0, 40), lat: o.work.lat, lng: o.work.lng, own: 1 }; P.rework = false; }
@@ -90,7 +105,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', ask: null, adv: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
+const S = { view: 'home', ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -208,8 +223,8 @@ function deal(c) {
   let l = TR.get(c.id); if (!l) return null;
   if (P.fl.py) { l = l.filter((t) => inPy(pyOf(t[0]))); if (!l.length) return null; }
   l = l.map((t) => ({ m2: t[0], a: pyOf(t[0]), n: t[1], ...rep(t) }));
-  const ok = P.fl.price ? l.filter((t) => t.won <= P.fl.price * 10000) : l;
-  return { ...(ok[0] || l.reduce((a, b) => (b.won < a.won ? b : a))), over: !ok.length };
+  const r = P.fl.price, ok = r ? l.filter((t) => rgHas(r, t.won / 10000)) : l, gap = (t) => (t.won / 10000 < r[0] ? r[0] - t.won / 10000 : t.won / 10000 - r[1]);   // 맞는 면적이 없으면 고른 가격에 가장 가까운 면적
+  return { ...(ok[0] || l.reduce((a, b) => (gap(b) < gap(a) ? b : a))), over: !ok.length };
 }
 /* 견줄 때 쓰는 가격(만원)과 평당가. 직접 적은 가격이 먼저다. 모르면 0 */
 function cost(c) {
@@ -264,10 +279,10 @@ function evalC(c) {
     }
   }
   const p = parseFloat(i.p), a = parseFloat(i.a), hh = hhOf(c), yr = yrOf(c), un = [], t = deal(c);
-  if (f.price) { if (!p) { if (!t) un.push('가격'); else if (t.over) no(`실거래 ${eok(t.won)}`, `${f.price}억 이하`); } else if (p > f.price) no(`가격 ${p}억`, `${f.price}억 이하`); }
+  if (f.price) { if (!p) { if (!t) un.push('가격'); else if (t.over) no(`실거래 ${eok(t.won)}`, rgText('price', f.price)); } else if (!rgHas(f.price, p)) no(`가격 ${p}억`, rgText('price', f.price)); }
   if (f.py) { if (!a) { if (!t) un.push('평수'); } else if (!f.py.some((x) => a >= x[0] && a < x[1])) no(`${a}평`, pyText(f.py)); }
-  if (f.hh) { if (!hh) un.push('세대수'); else if (hh < f.hh) no(`${hh.toLocaleString()}세대`, `${f.hh.toLocaleString()}세대 이상`); }
-  if (f.yr) { if (!yr) un.push('준공연도'); else if (yr < f.yr) no(`${yr}년`, `${f.yr}년부터`); }
+  if (f.hh) { if (!hh) un.push('세대수'); else if (!rgHas(f.hh, hh)) no(`${hh.toLocaleString()}세대`, rgText('hh', f.hh)); }
+  if (f.yr) { if (!yr) un.push('준공연도'); else if (!rgHas(f.yr, yr)) no(`${yr}년`, rgText('yr', f.yr)); }
   const out = off.map(([v, l]) => `${v} (기준 ${l})`).join(', ');
   /* ask: 고른 집 조건에 맞는지 모르는 단지. 자료 자체를 안 받은 항목은 모든 단지가 모르므로 여기서 따지지 않는다 */
   const ask = out ? '' : un.filter((x) => (x === '가격' || x === '평수' ? TX : IX.reb)).join('·');
@@ -294,7 +309,7 @@ function basic(c) {
   return a.join(' · ') || c.stN + ' ' + m(c.st);
 }
 const priceT = (id) => { const i = info(id), c = AP.get(id), t = !i.p && c && deal(c); return t ? `실거래 ${eok(t.won)} · ${t.a}평` : [i.p ? i.p + '억' : '', i.a ? i.a + '평' : ''].filter(Boolean).join(' · '); };
-const houseL = () => Object.keys(FL).filter((k) => P.fl[k]).map((k) => (k === 'price' ? P.fl.price + '억 이하' : k === 'py' ? pyText(P.fl.py) : k === 'hh' ? P.fl.hh.toLocaleString() + '세대 이상' : P.fl.yr + '년 이후'));
+const houseL = () => Object.keys(FL).filter((k) => P.fl[k]).map((k) => (k === 'py' ? pyText(P.fl.py) : rgText(k, P.fl[k])));
 const wantL = () => on().map((k) => (P.lv[k] === 3 ? D[k].s + ' ' + limT(k).replace(/^(직선|경사|큰길에서 직선) /, '') : D[k].s));
 /* 위쪽 막대에 넣는 짧은 요약. 다 적으면 두 줄이 넘어 읽기 어렵다 */
 function condText() {
@@ -723,7 +738,37 @@ const vCnt = (k, lv) => `<div class="lim"><b data-lt="${k}">${limT(k)}</b><input
 const PRE = [['출퇴근 편하게', { st: 2, bu: 1, wk: 2 }], ['아이 키우기 좋게', { sc: 2, ac: 2, pk: 1, sl: 1 }], ['조용하고 걷기 편하게', { sl: 2, pk: 2, qu: 1, ho: 1 }]];
 const isPre = (o) => KEYS.every((k) => (P.lv[k] || 0) === (o[k] || 0));
 const bigB = () => `<button class="opt" style="padding:0 12px;flex:none" data-act="big" aria-pressed="${P.big}">큰 글씨</button>`;
-const vFl = (ks) => ks.map((k) => (k === 'py' ? vPy() : `<div class="col" style="gap:6px"><span>${FL[k].t}</span><div class="chips" style="grid-template-columns:repeat(4,1fr)">${FL[k].o.map((o) => `<button class="opt${o[0] ? '' : ' off'}" data-act="fl" data-k="${k}" data-v="${o[0]}" aria-pressed="${P.fl[k] === o[0]}">${o[1]}</button>`).join('')}</div>${k === 'price' ? `<label class="row">직접 입력<input inputmode="decimal" data-in="price" value="${P.fl.price || ''}" placeholder="예: 11.5" style="width:100px">억 이하</label>` : ''}</div>`)).join('');
+/* 단추로 고르고, 더 세밀하게는 '직접 정하기'를 펼쳐 점이나 숫자로 양 끝을 정한다. 단추에 없는 값이면 펼친 채로 둔다 */
+const rgOpen = (k) => S.rg[k] ?? !FL[k].o.some((o) => rgIs(k, o[0]));
+const rgNear = (k, v) => RG[k].st.reduce((b, x, i, l) => (Math.abs(x - v) < Math.abs(l[b] - v) ? i : b), 0);
+const rgEnds = (k) => { const [a, b] = P.fl[k] || [0, 0]; return [a ? rgNear(k, a) : 0, b ? rgNear(k, b) : RG[k].st.length - 1]; };
+const rgBar = (k) => { const [a, b] = rgEnds(k), n = RG[k].st.length - 1; return `<i class="${P.fl[k] ? 'on' : ''}" style="left:${a / n * 100}%;right:${100 - b / n * 100}%"></i>`; };
+const rgHint = (k) => {
+  if (k !== 'yr' || !P.fl.yr) return '한쪽만 정해도 돼요.';
+  const [a, b] = P.fl.yr, o = a && Math.max(0, YR - a), n = b && Math.max(0, YR - b);
+  return `올해 기준으로 지은 지 ${a && b ? (o === n ? `${o}년` : `${n}~${o}년`) : a ? `${o}년 이내` : `${n}년 이상`}인 단지예요.`;
+};
+function vRg(k) {
+  const g = RG[k], [a, b] = rgEnds(k), n = g.st.length - 1, v = P.fl[k] || [0, 0], open = rgOpen(k);
+  const box = (i) => `<label class="row"><input inputmode="${k === 'price' ? 'decimal' : 'numeric'}" data-in="rg" data-k="${k}" data-e="${i}" value="${v[i] || ''}" placeholder="${g.ph[i]}" aria-label="${FL[k].t} ${i ? g.hi : g.lo}"><span>${g.u}${k === 'yr' ? '' : ' '}${i ? g.hi : g.lo}</span></label>`;
+  const dot = (i, x) => `<input type="range" data-in="rgs" data-k="${k}" data-e="${i}" min="0" max="${n}" value="${x}" aria-label="${FL[k].t} ${i ? g.hi : g.lo}"${!i && x > n / 2 ? ' style="z-index:3"' : ''}>`;
+  return `<div class="col" style="gap:6px"><div class="row between rgh"><span>${FL[k].t} <b data-rt="${k}">${P.fl[k] ? rgText(k, P.fl[k]) : ''}</b></span><button class="link" data-act="rg" data-v="${k}" aria-expanded="${open}" aria-label="${FL[k].t} ${open ? '접기' : '직접 정하기'}">${open ? '접기' : '직접 정하기'}</button></div>
+<div class="chips" style="grid-template-columns:repeat(4,1fr)">${FL[k].o.map((o) => `<button class="opt${o[0] ? '' : ' off'}" data-act="fl" data-k="${k}" data-v="${o[0]}" aria-pressed="${rgIs(k, o[0])}">${o[1]}</button>`).join('')}</div>
+${open ? `<div class="lim rgb"><div class="g2">${box(0)}${box(1)}</div><div class="rng"><div class="trk" data-rb="${k}">${rgBar(k)}</div>${dot(0, a)}${dot(1, b)}</div><div class="row between sub">${g.ends.map((x) => `<span>${x}</span>`).join('')}</div><span class="sub" data-rh="${k}">${rgHint(k)}</span></div>` : ''}</div>`;
+}
+/* 적거나 점을 옮기는 중에는 화면을 새로 그리지 않고 바뀐 곳만 고친다 */
+function rgSet(k, v, skip) {
+  P.fl[k] = v; S.rg[k] = true; S.top = null; save();
+  const q = (a) => $(`[data-${a}="${k}"]`), l = v || [0, 0], ends = rgEnds(k);
+  q('rt').textContent = v ? rgText(k, v) : ''; q('rb').innerHTML = rgBar(k); q('rh').textContent = rgHint(k);
+  document.querySelectorAll(`[data-in=rg][data-k=${k}]`).forEach((e) => { if (e !== skip) e.value = l[+e.dataset.e] || ''; });
+  document.querySelectorAll(`[data-in=rgs][data-k=${k}]`).forEach((e) => { const i = +e.dataset.e; if (e !== skip) e.value = ends[i]; if (!i) e.style.zIndex = ends[0] > (RG[k].st.length - 1) / 2 ? 3 : ''; });
+  document.querySelectorAll(`[data-act=fl][data-k=${k}]`).forEach((b) => b.setAttribute('aria-pressed', rgIs(k, +b.dataset.v)));
+  drawLive();
+}
+/* 칸에 적힌 값. 다 적지 않은 연도는 null */
+const rgRead = (e) => { const v = parseFloat(e.value) || 0; return e.dataset.k === 'yr' && v && (v < 1900 || v > RG.yr.max) ? null : Math.min(RG[e.dataset.k].max, v); };
+const vFl = (ks) => ks.map((k) => (k === 'py' ? vPy() : vRg(k))).join('');
 /* 쉬운 말로 고르는 단추. 누르면 '중요'로 켜지고, 세기와 거리는 '더 자세히 정하기'에서 바꾼다 */
 const WANT = { st: '역이 가까운 곳', bu: '버스 타기 편한 곳', wk: '직장이 가까운 곳', sc: '초등학교가 가까운 곳', ac: '학원이 많은 곳', ho: '병원·약국이 많은 곳', ma: '마트·편의점이 많은 곳', fo: '음식점·카페가 많은 곳', le: '헬스장·문화시설이 많은 곳', pk: '공원이 가까운 곳', sl: '언덕이 적은 곳', qu: '큰길에서 떨어진 조용한 곳' };
 const wantN = (k) => (k === 'wk' ? (P.work ? P.work.n : '위치를 정해 주세요') : P.lv[k] === 3 ? '필수: ' + limT(k) : P.lv[k] === 1 ? '조금만 반영' : '');
@@ -755,7 +800,7 @@ function askBack() { const a = S.ask; if (a.n === 1 && S.over === 'reg' && (S.q 
 const askHead = (t) => `<div class="head ask"><button class="icon" data-act="askback" aria-label="뒤로">${ic(I.back, 22)}</button><h1 class="grow">${t}</h1>${S.ask.one ? '' : `<span class="sub">${S.ask.n} / 3</span>`}</div>${S.ask.one ? '' : `<div class="steps" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= S.ask.n ? 'on' : ''}"></i>`).join('')}</div>`}`;
 function vAsk() {
   const { n, one } = S.ask; if (n === 1) return '';
-  return askHead(n === 2 ? '예산과 넓이는요?' : '무엇이 중요하세요?') + `<div class="body">${n === 2 ? vFl(['price', 'py']) + '<p class="sub">매매 기준이에요. 전용면적 59㎡는 약 24평, 84㎡는 약 34평으로 봐요. 잘 모르겠으면 그대로 두고 넘어가도 돼요.</p>' : '<p class="sub">3개 안팎으로 고르면 단지마다 차이가 잘 보여요.</p>' + vWant()}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><button class="btn pri" data-act="asknext">${one ? '다 골랐어요' : n === 2 ? '다음' : '추천 보기'}</button></div>`;
+  return askHead(n === 2 ? '예산과 넓이는요?' : '무엇이 중요하세요?') + `<div class="body">${n === 2 ? vFl(['price', 'py']) + (S.more2 || P.fl.hh || P.fl.yr ? vFl(['hh', 'yr']) : '<button class="btn row between" data-act="more2"><span>세대수·준공연도도 정하기</span><span class="sub">안 정해도 돼요</span></button>') + '<p class="sub">매매 기준이에요. 전용면적 59㎡는 약 24평, 84㎡는 약 34평으로 봐요. 잘 모르겠으면 그대로 두고 넘어가도 돼요.</p>' : '<p class="sub">3개 안팎으로 고르면 단지마다 차이가 잘 보여요.</p>' + vWant()}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><button class="btn pri" data-act="asknext">${one ? '다 골랐어요' : n === 2 ? '다음' : '추천 보기'}</button></div>`;
 }
 const areasT = () => { const l = picks(), A = areaOf(S.area); return l.length ? areaOf(l[0]).n + (l.length > 1 ? ` 외 ${l.length - 1}곳` : '') : A ? A.n + ' (마지막에 본 동네)' : ''; };
 function vHome() {
@@ -834,7 +879,7 @@ function vRank() {
     const t = !info(r.c.id).p && deal(r.c);
     return a.filter((x) => x.s >= 75).slice(0, 3).map((x) => `<span class="tag">${D[x.k].s} 좋음</span>`).join('') + a.filter((x) => x.s < 50).slice(-1).map((x) => `<span class="tag no">${D[x.k].s} 아쉬움</span>`).join('') + (t && t.n < 3 ? `<span class="tag na">1년 거래 ${t.n}건</span>` : '') + (r.ask ? `<span class="tag ask">확인 필요: ${esc(r.ask)} 모름</span>` : '');
   };
-  const check = done < top.length && !wait ? `<div class="box blue"><b style="font-size:16px">상위 ${top.length}곳의 ${TX ? '지금 나온 매물 가격도' : '가격과 평수를'} 확인해 볼까요?</b><span class="sub">${P.fl.price ? `적은 가격이 ${P.fl.price}억을 넘으면 목록에서 빠져요.` : '적은 가격은 목록과 비교표에 나와요.'}</span><button class="btn pri" data-act="price">확인 시작 (${done}/${top.length})</button></div>` : '';
+  const check = done < top.length && !wait ? `<div class="box blue"><b style="font-size:16px">상위 ${top.length}곳의 ${TX ? '지금 나온 매물 가격도' : '가격과 평수를'} 확인해 볼까요?</b><span class="sub">${P.fl.price ? `적은 가격이 고른 범위(${rgText('price', P.fl.price)})를 벗어나면 목록에서 빠져요.` : '적은 가격은 목록과 비교표에 나와요.'}</span><button class="btn pri" data-act="price">확인 시작 (${done}/${top.length})</button></div>` : '';
   return h + `<div class="body"><h2 style="font-size:17px">${l.length > 1 ? `관심지역 ${l.length}곳을 합친 순위` : `${esc(guName(A.g))} ${esc(A.n)} 순위`}</h2>
 ${many ? `<div class="scopes"><button class="opt" data-act="scope" data-v="all" aria-pressed="${l.length > 1}">전체</button>${pk.map((a) => `<button class="opt" data-act="scope" data-v="${a}" aria-pressed="${l.length === 1 && l[0] === a}">${esc(areaOf(a).n)}</button>`).join('')}</div>` : ''}
 ${many && l.length === 1 ? `<button class="btn" data-act="drop" data-v="${l[0]}">${esc(A.n)} 빼기</button>` : ''}
@@ -1071,7 +1116,7 @@ const ACT = {
   guall: () => { const i = S.over === 'reg' ? S.gu : S.fg, l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
   up: () => focusAll((g) => (g.sido === '서울') === (S.sido === 0)), psido: (v) => { S.sido = +v; focusAll((g) => (g.sido === '서울') === (S.sido === 0)); drawMap(); },
   spot: (v) => { const k = v.slice(1); if (v[0] === 'd') { if (S.pick) { pickFlip(k); drawMap(); } else goArea(k); } else if (v[0] === 'g') focusGu(+k); else focusAll((g) => (k === '서울' ? g.sido === '서울' : g.city === k)); },
-  fl: (v, k) => { P.fl[k] = +v; save(); drawScreen(); },
+  fl: (v, k) => { P.fl[k] = rgChip(k, +v); S.top = null; save(); drawScreen(); }, rg: (k) => { S.rg[k] = !rgOpen(k); drawScreen(); }, more2: () => { S.more2 = true; drawScreen(); },
   key: () => { const v = $('#key').value.trim(); if (!/^[0-9a-z]{20,64}$/i.test(v)) return say('키 모양이 달라요. JavaScript 키를 그대로 붙여 넣어 주세요'); if (!write(KK, v)) return say('이 브라우저에는 키를 저장할 수 없어요'); $('#key').blur(); K.state = ''; kakaoStart(); },
   again: () => { K.state = ''; kakaoStart(); }, delkey: () => { write(KK, null); say('키를 지웠어요. 앱을 다시 열면 적용돼요'); drawScreen(); },
   lab: (id) => { S.sel = S.sel === id ? '' : id; const c = AP.get(id); if (S.sel && c) setArea(c.area); drawMap(); }, unsel: () => { S.sel = ''; drawMap(); },
@@ -1084,7 +1129,7 @@ const ACT = {
   det: (id) => openDet(id), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); },
   scope: (v) => { S.scope = v; S.more = 30; S.top = null; drawScreen(); const b = $('.scopes [aria-pressed=true]'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' }); },
   price: () => { S.top = ranking(S.sort).ok.slice(0, 5).filter((r) => !info(r.c.id).p).map((r) => r.c.id); if (!S.top.length) return; S.pi = 0; S.dp = S.da = S.dh = S.dy = ''; S.back = false; S.view = 'price'; draw(); }, skip: nextPrice,
-  saveP: () => { const id = S.top[S.pi], p = parseFloat(S.dp); if (!p) return; setInfo(id, { p: S.dp, ...(parseFloat(S.da) ? { a: S.da } : {}), ...(parseFloat(S.dh) ? { hh: S.dh } : {}), ...(parseFloat(S.dy) ? { yr: S.dy } : {}) }); if (P.fl.price && p > P.fl.price) say(`${AP.get(id).n}은 ${P.fl.price}억을 넘어 목록에서 빠졌어요`); nextPrice(); },
+  saveP: () => { const id = S.top[S.pi], p = parseFloat(S.dp); if (!p) return; setInfo(id, { p: S.dp, ...(parseFloat(S.da) ? { a: S.da } : {}), ...(parseFloat(S.dh) ? { hh: S.dh } : {}), ...(parseFloat(S.dy) ? { yr: S.dy } : {}) }); if (P.fl.price && !rgHas(P.fl.price, p)) say(`${AP.get(id).n}: 고른 가격(${rgText('price', P.fl.price)})을 벗어나 목록에서 빠졌어요`); nextPrice(); },
   naver: (id) => { go('https://m.land.naver.com/search/result/' + encodeURIComponent(nameFor(AP.get(id)))); if (S.view === 'price') { S.back = true; drawScreen(); } },
   kb: async (id) => { const n = nameFor(AP.get(id)); let ok = false; try { const w = navigator.clipboard.writeText(n); go('https://kbland.kr/map'); await w; ok = true; } catch { /* 아래에서 안내 */ } say(ok ? '단지 이름을 복사했어요. KB부동산 검색창에 붙여 넣으세요' : `KB부동산에서 "${n}"을 검색해 주세요`); if (S.view === 'price') { S.back = true; drawScreen(); } },
   route: (id) => { const c = AP.get(id), n = (s) => encodeURIComponent(s.replace(/[,/]/g, ' ')); go(`https://map.kakao.com/link/by/traffic/${n(c.n)},${c.lat},${c.lng}/${n(P.work.n)},${P.work.lat},${P.work.lng}`); },
@@ -1132,7 +1177,17 @@ const dec = (e) => { const v = e.value.replace(/[^0-9.]/g, '').replace(/(\..*)\.
 document.addEventListener('input', (e) => {
   const t = e.target, k = t.dataset.in; if (!k) return;
   if (k === 'q' || k === 'wq') { S[k] = t.value; S[k === 'q' ? 'kq' : 'wkq'] = null; clearTimeout(S.qt); S.qt = setTimeout(drawOver, e.isComposing ? 250 : 120); }
-  else if (k === 'price') { P.fl.price = parseFloat(dec(t)) || 0; save(); document.querySelectorAll('[data-act=fl][data-k=price]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.v === P.fl.price)); drawLive(); }
+  else if (k === 'rg') {
+    const x = t.dataset.k; if (x === 'price') dec(t); else { const v = t.value.replace(/\D/g, '').slice(0, x === 'yr' ? 4 : 5); if (v !== t.value) t.value = v; }
+    const [a, b] = [...document.querySelectorAll(`[data-in=rg][data-k=${x}]`)].map(rgRead);
+    if (a !== null && b !== null && !(a && b && a > b)) rgSet(x, rgNorm(a, b), t);   // 덜 적은 값은 다 적을 때까지 기다린다
+  }
+  else if (k === 'rgs') {
+    const x = t.dataset.k, st = RG[x].st, n = st.length - 1, i = +t.dataset.e, o = $(`[data-in=rgs][data-k=${x}][data-e="${1 - i}"]`); if (i ? +t.value < +o.value : +t.value > +o.value) t.value = o.value;
+    const l = [...(P.fl[x] || [0, 0])], at = +t.value; l[i] = at === (i ? n : 0) ? 0 : st[at];   // 옮긴 쪽만 바꿔서, 칸에 적은 반대쪽 값은 그대로 둔다
+    if (l[0] && l[1] && l[0] > l[1]) l[i] = l[1 - i];
+    rgSet(x, rgNorm(l[0], l[1]), t);
+  }
   else if (k === 'lim') { P.lim[t.dataset.k] = +t.value; S.top = null; save(); $(`[data-lt=${t.dataset.k}]`).textContent = limT(t.dataset.k); drawLive(); }
   else if (k === 'rad') { const x = t.dataset.k; P.rad[x] = +t.value; S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); $(`[data-us=${x}]`).textContent = usual(x); drawLive(); clearTimeout(S.rt); S.rt = setTimeout(() => need(pool()), 400); }   // 거리를 다 옮긴 뒤에 다시 센다
   else if (k === 'cnt') { const x = t.dataset.k, v = t.value.replace(/\D/g, '').slice(0, 3); if (v !== t.value) t.value = v; if (+v > D[x].max) say(`카카오는 종류마다 ${CAP}곳까지만 알려 줘서 ${D[x].max}곳까지 정할 수 있어요`); if (+v) { P.lim[x] = Math.min(D[x].max, +v); S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); drawLive(); } }
@@ -1157,6 +1212,11 @@ function loan() {
   $('#lo').innerHTML = `<table><thead><tr><th>방식</th><th>매달</th><th>총이자</th></tr></thead><tbody><tr><th>원리금균등</th><td>${w(e)}</td><td>${w(e * n - L)}</td></tr><tr><th>원금균등</th><td>첫 달 ${w(L / n + L * r)}, 점점 줄어요</td><td>${w(L * r * (n + 1) / 2)}</td></tr><tr><th>만기일시</th><td>${w(L * r)}</td><td>${w(L * r * n)}</td></tr></tbody></table>`;
 }
 document.addEventListener('change', async (e) => {
+  if (e.target.dataset.in === 'rg') {   // 다 적은 뒤: 앞뒤가 바뀌었으면 바로잡고, 네 자리가 아닌 연도는 되돌린다
+    const x = e.target.dataset.k, [a, b] = [...document.querySelectorAll(`[data-in=rg][data-k=${x}]`)].map(rgRead);
+    if (a === null || b === null) say('준공연도는 2015처럼 네 자리로 적어 주세요');
+    return rgSet(x, a === null || b === null ? P.fl[x] : rgNorm(a, b));
+  }
   if (e.target.dataset.in === 'cnt') { e.target.value = limOf(e.target.dataset.k); return; }   // 비우거나 0을 적으면 전에 정한 개수로 되돌린다
   if (e.target.dataset.in === 'sort') { S.sort = e.target.value; S.more = 30; S.top = null; e.target.blur(); drawScreen(); return; }
   if (e.target.id !== 'restore') return;
