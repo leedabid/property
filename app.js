@@ -47,7 +47,7 @@ const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '�
 /* ---------- 저장 ---------- */
 const MAXA = 40;                     // 관심지역은 40개 동까지. 시설 개수를 단지마다 받아 와서 너무 많으면 오래 걸린다
 const SK = 'apt.v2', KK = 'apt.kakaoKey';
-const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, areas: [], fav: {}, cmp: {}, info: {}, recent: [], last: null, bk: 0, big: false, seenFirst: false };
+const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, recent: [], last: null, bk: 0, big: false, seenFirst: false };
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -60,7 +60,11 @@ function adopt(o) {
   if (obj(o.lim)) { P.lim = {}; for (const k of KEYS) if (D[k].lim && num(o.lim[k])) P.lim[k] = Math.max(D[k].min, Math.min(D[k].max, D[k].k === 'n' ? Math.round(o.lim[k]) : o.lim[k])); }
   if (obj(o.rad)) { P.rad = {}; for (const k of KEYS) if (D[k].k === 'n' && num(o.rad[k])) P.rad[k] = Math.max(RAD.min, Math.min(RAD.max, Math.round(o.rad[k] / RAD.step) * RAD.step)); }
   if (obj(o.fl)) for (const k in FL) P.fl[k] = k === 'py' ? pyAdopt(o.fl.py) : Math.max(0, num(o.fl[k]));
-  if (obj(o.work) && num(o.work.lat) && num(o.work.lng)) P.work = { n: String(o.work.n || '직장').slice(0, 40), lat: o.work.lat, lng: o.work.lng };
+  /* own: 직접 찍었거나 담아 둔 자료에서 고른 직장. 표시가 없는 예전 값은 카카오 검색 결과일 수 있어 쓰지 않고 다시 묻는다 */
+  if (obj(o.work) && num(o.work.lat) && num(o.work.lng)) {
+    if (o.work.own || o.work.n === '지도에서 고른 곳') { P.work = { n: String(o.work.n || '직장').slice(0, 40), lat: o.work.lat, lng: o.work.lng, own: 1 }; P.rework = false; }
+    else P.rework = !P.work;
+  } else if (o.rework) P.rework = !P.work;
   for (const f of ['fav', 'cmp']) if (obj(o[f])) { P[f] = {}; for (const id in o[f]) if (o[f][id]) P[f][id] = f === 'fav' ? num(o[f][id]) || 0.5 : 1; }
   if (obj(o.info)) {
     P.info = {};
@@ -75,7 +79,7 @@ function adopt(o) {
   P.bk = num(o.bk); P.big = !!o.big; P.seenFirst = !!o.seenFirst;
   return true;
 }
-try { adopt(JSON.parse(read(SK) || 'null')); } catch { /* 깨진 저장값은 건너뛴다 */ }
+try { if (adopt(JSON.parse(read(SK) || 'null')) && P.rework) write(SK, JSON.stringify(P)); } catch { /* 깨진 저장값은 건너뛴다 */ }
 let warned = false;
 const save = () => { if (!write(SK, JSON.stringify(P)) && !warned) { warned = true; say('이 브라우저에 저장할 수 없어요. 창을 닫으면 기록이 사라져요'); } };
 
@@ -360,7 +364,8 @@ function focusAll(pred) {
 }
 let tapped = 0;
 function tapMap(p) {
-  if (S.pin || !IX || Date.now() - tapped < 250) return;             // 경계와 지도가 함께 알려 줄 때 한 번만
+  if (S.pin) { S.pin.at = { lat: +p.getLat().toFixed(5), lng: +p.getLng().toFixed(5) }; return drawMap(); }
+  if (!IX || Date.now() - tapped < 250) return;             // 경계와 지도가 함께 알려 줄 때 한 번만
   tapped = Date.now();
   const la = p.getLat(), ln = p.getLng(), t = tier();
   if (t === 'apt') { if (S.sel) { S.sel = ''; drawMap(); } return; }
@@ -434,9 +439,11 @@ async function idle() {
     if (!S.pin) { need(inArea(S.area)); need(visible().sort((x, y) => dist(x, at) - dist(y, at))); }
   }
   else if (!S.pin && picks().length) { await loadPool(); need(pool()); }
-  if (!S.pin) { P.last = { ...at, z, area: areaKey(S.area) }; save(); }
+  if (!S.pin) { P.last = { ...rough(at), z, area: areaKey(S.area) }; save(); }
   drawMap();
 }
+/* 마지막에 본 자리는 100m 남짓으로 뭉뚱그려 남긴다. 카카오에서 찾은 곳의 좌표가 그대로 저장되지 않게 한다 */
+const rough = (p) => ({ lat: +p.lat.toFixed(3), lng: +p.lng.toFixed(3) });
 function setArea(a) {
   if (!areaOf(a)) return;
   if (a === S.area) return;
@@ -446,7 +453,7 @@ function setArea(a) {
 /* 곳으로 가기. 지도가 없어도 동네 추천은 볼 수 있게 자료는 받는다 */
 async function goTo(lat, lng, z, o = {}) {
   S.over = ''; S.view = o.view || 'map'; S.sel = o.sel || ''; S.pick = false; S.fg = -1;
-  P.last = { lat, lng, z, area: '' };
+  P.last = { ...rough({ lat, lng }), z, area: '' };
   if (o.area) { setArea(o.area); P.last.area = areaKey(o.area); }
   save();
   if (K.map) { K.map.setLevel(z); K.map.setCenter(new kakao.maps.LatLng(lat, lng)); }
@@ -461,7 +468,7 @@ function put(key, lat, lng, cls, html, aria, z, act, arg) {
   if (o && (o.lat !== lat || o.lng !== lng)) { o.ov.setMap(null); LAB.delete(key); o = null; }
   if (!o) {
     const el = document.createElement('button'); el.type = 'button'; el.dataset.act = act; el.dataset.v = arg;
-    o = { el, h: '', lat, lng, ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: el, xAnchor: .5, yAnchor: act === 'lab' ? 1 : .5, clickable: true, zIndex: z }) };
+    o = { el, h: '', lat, lng, ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: el, xAnchor: .5, yAnchor: act === 'lab' || act === 'wpin' ? 1 : .5, clickable: true, zIndex: z }) };
     o.ov.setMap(K.map); LAB.set(key, o);
   }
   if (o.h !== html) { o.el.innerHTML = o.h = html; }
@@ -474,7 +481,7 @@ function drawLabels() {
   if (!K.map) return;
   for (const o of LAB.values()) o.live = false;
   const z = K.map.getLevel(), b = bounds(.12), F = P.big ? BIG : 1;
-  if (S.pin) { /* 직장을 고르는 동안에는 이름표를 치운다 */ }
+  if (S.pin) { const a = S.pin.at; if (a) put('wpin', a.lat, a.lng, 'wpin', '<b>직장</b><i></i>', '직장 위치', 9, 'wpin', ''); }   // 직장을 고르는 동안에는 이름표를 치운다
   else if (tier() !== 'apt') {
     const pr = K.map.getProjection(), box = [], l = [], gu = tier() === 'gu', far = z >= 10;
     const top = S.pick || !nCond() || z > 8 ? [] : ranking().ok.filter((r) => r.s !== null && !r.wait).slice(0, 10);
@@ -551,7 +558,7 @@ const over = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 /* ---------- 화면 그리기 ---------- */
 const ic = (p, z = 20) => `<svg aria-hidden="true" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I = { search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', loc: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', star: '<path d="M12 3.5l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.200 9.900l6.100-.8z"/>', map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3.500 6h.01M3.500 12h.01M3.500 18h.01"/>', tool: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', back: '<path d="M15 5l-7 7 7 7"/>', down: '<path d="M6 9l6 6 6-6"/>' };
-const cbar = () => `<div class="cbar"><span>${esc(condText()) || '고른 조건이 없어요'}</span><button class="link" data-act="view" data-v="cond">조건 수정</button></div>`;
+const cbar = () => `<div class="cbar"><span>${esc(condText()) || '고른 조건이 없어요'}${P.rework && P.lv.wk ? ' <b>직장을 다시 정해 주세요</b>' : ''}</span><button class="link" data-act="view" data-v="cond">조건 수정</button></div>`;
 const closeB = `<button class="icon" data-act="close" aria-label="닫기">${ic(I.x, 22)}</button>`;
 
 function draw() {
@@ -590,7 +597,7 @@ function drawMap() {
   if (S.view !== 'map') return;
   const pk = picks(), A = areaOf(S.area), t = S.pick ? `<div class="s"><b class="grow" style="padding-left:14px;font-size:16px">관심지역 고르기</b><button class="find" style="flex:none" data-act="find">${ic(I.search, 18)}이름으로 찾기</button><button class="icon" data-act="nopick" aria-label="고르기 닫기">${ic(I.x, 20)}</button></div>` : `<div class="s"><button class="area" data-act="${pk.length ? 'areas' : 'reg'}"><span>${esc(pk.length > 1 ? `관심지역 ${pk.length}곳` : pk.length ? areaOf(pk[0]).n : A ? A.n : '지역 고르기')}</span>${ic(I.down, 16)}</button><button class="find" data-act="find">${ic(I.search, 18)}동, 역, 아파트 찾기</button></div>${cbar()}${S.hill && K.map ? hillKey() : ''}`;
   const tb = $('#topbar'); tb.hidden = !!S.pin; if (tb.h !== t) tb.innerHTML = tb.h = t;
-  $('#pin').hidden = !S.pin; $('#ctl').hidden = !K.on;
+  $('#ctl').hidden = !K.on;
   const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
   if ($('#ctl').h !== ch) $('#ctl').innerHTML = $('#ctl').h = ch;
   if (K.map) drawLabels();
@@ -620,7 +627,9 @@ function pickPanel() {
 /* 관심지역이 있으면 그 전체를, 없으면 지금 보는 동을 요약한다 */
 const rankB = () => { const n = picks().length; return `<button class="btn pri grow" style="min-height:42px" data-act="view" data-v="rank">${n ? (n > 1 ? `관심지역 ${n}곳 ` : esc(areaOf(picks()[0]).n) + ' ') : ''}추천 보기</button>`; };
 function panel(A) {
-  if (S.pin) return `<b class="t">${esc(S.pin === true ? '직장 위치를 가운데에 맞춰 주세요' : S.pin + ', 여기가 맞나요?')}</b><div class="row"><button class="btn" data-act="nopin">취소</button><button class="btn pri grow" data-act="setpin">여기로 정하기</button></div>`;
+  /* 적던 이름이 지워지지 않게, 찍은 뒤의 내용은 다시 찍어도 바뀌지 않는다 */
+  if (S.pin) return S.pin.at ? '<label class="row wname"><b>이름</b><input type="text" id="wn" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="예: 우리 회사"></label><div class="row"><button class="btn" data-act="nopin">취소</button><button class="btn pri grow" data-act="setpin">여기로 정하기</button></div>'
+    : `<b class="t">지도에서 직장 자리를 눌러 주세요</b><span class="sub">${S.pin.n ? esc(S.pin.n) + ' 근처로 옮겼어요' : '지도를 움직이고 확대해서 찾을 수 있어요'}</span><button class="btn" data-act="nopin">취소</button>`;
   if (S.err) return `<div class="warn"><span>${esc(S.err)}. 연결을 확인해 주세요.</span><button class="link" data-act="reload">다시 받기</button></div>`;
   const c = AP.get(S.sel);
   if (c) {
@@ -667,7 +676,7 @@ function vCond() {
   const fl = Object.keys(FL).map((k) => k === 'py' ? vPy() : `<div class="col" style="gap:6px"><span>${FL[k].t}</span><div class="chips" style="grid-template-columns:repeat(4,1fr)">${FL[k].o.map((o) => `<button class="opt${o[0] ? '' : ' off'}" data-act="fl" data-k="${k}" data-v="${o[0]}" aria-pressed="${P.fl[k] === o[0]}">${o[1]}</button>`).join('')}</div>${k === 'price' ? `<label class="row">직접 입력<input inputmode="decimal" data-in="price" value="${P.fl.price || ''}" placeholder="예: 11.5" style="width:100px">억 이하</label>` : ''}</div>`).join('');
   const gs = GROUPS.map((t, g) => `<div class="col"><h2>${t}</h2>${KEYS.filter((k) => D[k].g === g).map((k) => {
     const d = D[k], lv = P.lv[k] || 0;
-    return `<div class="item"><div class="row between"><span>${d.t}</span><div class="seg">${LV.map((x, i) => `<button data-act="lv" data-k="${k}" data-v="${i}" aria-pressed="${lv === i}" aria-label="${d.t} ${x}">${x}</button>`).join('')}</div></div>${d.k === 'n' && lv ? vCnt(k, lv) : lv === 3 ? `<div class="lim"><b data-lt="${k}">${limT(k)}</b><input type="range" data-in="lim" data-k="${k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${limOf(k)}" aria-label="${d.t} 필수 기준"><div class="row between sub"><span>${endT(k, d.min)}</span><span>${endT(k, d.max)}</span></div></div>` : ''}${k === 'wk' && lv ? `<div class="row between"><span class="sub">${P.work ? '직장: ' + esc(P.work.n) : '위치를 정해야 점수에 넣어요'}</span><button class="link" data-act="wk">${P.work ? '바꾸기' : '정하기'}</button></div>` : ''}</div>`;
+    return `<div class="item"><div class="row between"><span>${d.t}</span><div class="seg">${LV.map((x, i) => `<button data-act="lv" data-k="${k}" data-v="${i}" aria-pressed="${lv === i}" aria-label="${d.t} ${x}">${x}</button>`).join('')}</div></div>${d.k === 'n' && lv ? vCnt(k, lv) : lv === 3 ? `<div class="lim"><b data-lt="${k}">${limT(k)}</b><input type="range" data-in="lim" data-k="${k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${limOf(k)}" aria-label="${d.t} 필수 기준"><div class="row between sub"><span>${endT(k, d.min)}</span><span>${endT(k, d.max)}</span></div></div>` : ''}${k === 'wk' && lv ? `<div class="row between"><span class="sub">${P.work ? '직장: ' + esc(P.work.n) : P.rework ? '저장 방식이 바뀌어 전에 정한 직장을 지웠어요. 한 번만 다시 정해 주세요' : '위치를 정해야 점수에 넣어요'}</span><button class="link" data-act="wk">${P.work ? '바꾸기' : '정하기'}</button></div>` : ''}</div>`;
   }).join('')}</div>`).join('');
   const n = nCond();
   return `<div class="head"><h1>어떤 집을 찾으세요?</h1>${n ? '<button class="link" data-act="reset">모두 끄기</button>' : '<span class="sub">매매 기준</span>'}</div><div class="body"><div class="row between"><p class="sub">하나만 골라도 됩니다. <b>필수</b>는 기준을 벗어난 단지를 추천에서 뺍니다.</p>${bigB()}</div><div class="col" style="gap:8px"><h2>빠른 시작</h2><div class="wrap">${PRE.map(([t, o], i) => `<button class="opt ck" data-act="pre" data-v="${i}" aria-pressed="${isPre(o)}">${t}</button>`).join('')}</div><span class="sub">누르면 아래 조건이 한 번에 켜져요. 하나씩 바꿀 수 있어요.</span></div><div class="col"><h2>집 조건</h2><p class="sub">${TX ? '가격과 평수는 최근 1년 실거래가로 걸러요. 평수는 전용면적으로 어림한 값이에요. 자료가 없는' : (IX && IX.reb ? '가격과 평수는' : '가격, 평수, 세대수, 준공연도는') + ' 단지 화면에서 직접 적은 곳만 걸러져요. 모르는'} 단지는 빼지 않고 남겨 둬요.</p></div>${fl}${gs}</div><div class="foot"><button class="btn pri grow" data-act="view" data-v="map"${n ? '' : ' disabled'}>${condT(n)}</button></div>`;
@@ -820,7 +829,7 @@ function oAreas() {
 }
 function oWork() {
   const l = S.wq.trim() ? search(S.wq) : [];
-  return `<div class="full" style="z-index:50"><div class="head" style="border:0;padding-right:8px"><h1>직장이 어디예요?</h1>${closeB}</div>${field('wq', S.wq, '역, 회사, 건물 이름')}<div class="body" style="padding:16px 12px">${K.on ? '<button class="btn" data-act="pin">지도에서 직접 고르기</button>' : ''}${S.wq.trim() ? (l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.wkq || [])], 'wfound') + kakaoMore(S.wkq)) : ''}<span class="sub">직장 위치는 이 폰에만 저장돼요.</span></div></div>`;
+  return `<div class="full" style="z-index:50"><div class="head" style="border:0;padding-right:8px"><h1>직장이 어디예요?</h1>${closeB}</div>${field('wq', S.wq, '역, 회사, 건물 이름')}<div class="body" style="padding:16px 12px">${K.on ? '<button class="btn" data-act="pin">지도에서 직접 고르기</button>' : ''}${S.wq.trim() ? (l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.wkq || [])], 'wfound') + kakaoMore(S.wkq)) : ''}<span class="sub">직장 위치는 이 폰에만 저장돼요. 카카오에서 찾은 곳은 지도만 옮겨 드려요. 자리를 직접 누르고 이름을 적으면 저장돼요.</span></div></div>`;
 }
 function vDeals(tr) {
   const l = tr.slice().sort((a, b) => a[0] - b[0]);
@@ -863,8 +872,8 @@ function view(v) {
 }
 function openReg(focus) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; drawOver(); if (!IX) return; loadSearch().then(() => { if (S.over === 'reg' && S.q) drawOver(); }, () => say('검색 자료를 못 받았어요. 연결을 확인해 주세요')); if (focus) { const i = $('[data-in=q]'); if (i) i.focus(); } }
 function openDet(id) { S.det = id; S.tab = 0; S.over = 'detail'; const c = AP.get(id); if (c) need([c]); drawOver(); }
-function setWork(n, lat, lng) { P.work = { n, lat, lng }; save(); S.pin = null; S.over = ''; view('cond'); say('직장을 ' + n + '(으)로 정했어요'); }
-function startPin(n, lat, lng) { S.pin = n || true; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (K.map) { K.map.setLevel(4); if (lat) K.map.setCenter(new kakao.maps.LatLng(lat, lng)); } }
+function setWork(n, lat, lng) { P.work = { n, lat, lng, own: 1 }; P.rework = false; save(); S.pin = null; S.over = ''; view('cond'); say('직장을 ' + n + '(으)로 정했어요'); }
+function startPin(n, lat, lng) { S.pin = { n: n || '', at: null }; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (K.map) { K.map.setLevel(4); if (lat) K.map.setCenter(new kakao.maps.LatLng(lat, lng)); } }
 function nextPrice() { S.dp = S.da = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }
 
 const areaSet = (v, l) => (v === 'all' ? l : v[0] === 'g' ? l.filter((a) => a.startsWith(v.slice(1) + ':')) : [v]);
@@ -916,7 +925,7 @@ const ACT = {
   wk: () => { S.over = 'work'; S.wq = ''; S.wkq = null; drawOver(); loadSearch().then(() => { if (S.over === 'work' && S.wq) drawOver(); }, () => {}); },
   wfound: async (i) => { const o = FOUND[i]; if (o.kakao) return startPin(o.t, o.lat, o.lng); if (o.id) { try { await loadGu(o.gu); } catch { return say('단지 자료를 못 받았어요'); } const c = AP.get(o.id); return setWork(o.t, c.lat, c.lng); } setWork(o.t, o.lat, o.lng); },
   pin: () => startPin(), nopin: () => { S.pin = null; view('cond'); },
-  setpin: () => { const c = K.map.getCenter(); setWork(S.pin === true ? '지도에서 고른 곳' : S.pin, +c.getLat().toFixed(5), +c.getLng().toFixed(5)); },
+  wpin: () => {}, setpin: () => { const a = S.pin && S.pin.at; if (a) setWork($('#wn').value.trim() || '직장', a.lat, a.lng); },
   kfind: () => { const w = S.over === 'work', f = w ? 'wkq' : 'kq', t = (w ? S.wq : S.q).trim(); if (!t) return; S[f] = 0; drawOver(); K.places.keywordSearch(t, (d, st) => { if ((w ? S.wq : S.q).trim() !== t) return; S[f] = st === kakao.maps.services.Status.OK ? d.slice(0, 15).map((x) => ({ t: x.place_name, s: x.road_address_name || x.address_name || '', lat: +x.y, lng: +x.x, z: 3, kakao: 1 })) : []; if (st === kakao.maps.services.Status.ERROR) say('카카오에 연결하지 못했어요'); drawOver(); }); },
   pick: () => $('#restore').click(),
   backup: () => { P.bk = Date.now(); save(); const a = document.createElement('a'), d = new Date(), u = URL.createObjectURL(new Blob([JSON.stringify({ app: 'apt', v: 2, at: d.toISOString(), data: P }, null, 1)], { type: 'application/json' })); a.href = u; a.download = `아파트찾기-백업-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); say('백업 파일을 만들었어요. 다운로드 폴더를 확인해 주세요'); draw(); },
@@ -976,7 +985,7 @@ document.addEventListener('change', async (e) => {
   catch { say('이 앱에서 만든 백업 파일이 아니에요'); }
   e.target.value = '';
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.over) ACT.close(); if (e.key === 'Enter' && e.target.id === 'key') ACT.key(); if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.over) ACT.close(); if (e.key === 'Enter' && e.target.id === 'key') ACT.key(); if (e.key === 'Enter' && e.target.id === 'wn') e.target.blur(); if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.view === 'price') drawScreen(); });
 /* 뒤로 가기: 겹친 화면부터 닫고, 그다음 지도로 */
 history.replaceState({ b: 1 }, ''); history.pushState({ b: 2 }, '');
