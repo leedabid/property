@@ -148,7 +148,9 @@ for k, cs in by.items():
             else: rest.append(d)
         cs = rest; out.append(c)
 cand = out
-G = np.array([c['g'] for c in cand]); P = shapely.centroid(G)
+from label_point import label_point
+G = np.array([c['g'] for c in cand])
+P = shapely.transform(np.array([label_point(g) for g in metric(G)]), lambda a: np.column_stack([a[:, 0] / KX + 127, a[:, 1] / KY + LAT0]))
 
 # ---------- 구·동 배정 ----------
 gi = np.full(len(cand), -1)
