@@ -210,24 +210,9 @@ for x, g in zip(seg, metric(shapely.from_wkb([x['geometry'] for x in seg]))):
         lines.append(g if (s, e) == (0, 1) else ops.substring(g, s, e, normalized=True)); kind.append(0 if x['subtype'] == 'road' else 1)
 qi, qd = nearest(MG, np.array(lines))
 
-# ---------- 경사: 단지를 가운데 두고 600m 떨어진 두 지점의 높이 차, 4개 축 중 가장 가파른 것 ----------
-# 한쪽 끝만 보면 산자락의 평평한 단지가 급경사로 나와서 양쪽을 함께 본다. 고르게 기운 땅은 실제 경사와 같다
-# 고도 자료에 건물 높이가 섞여 있어, 주변 150m 안의 낮은 값(하위 20%)을 땅 높이로 본다
-import tifffile, scipy.ndimage as nd
-dem = {}
-def ground(la, lo):
-    k = (math.floor(la), math.floor(lo))
-    if k not in dem:
-        f = f'{W}/dem/N{k[0]}E{k[1]}.tif'; z = tifffile.imread(f).astype('float32')
-        dem[k] = nd.percentile_filter(z, 20, size=(5, 5))
-    z = dem[k]; h, w = z.shape
-    y = min(max((k[0] + 1 - la) * h - .5, 0), h - 1.001); x = min(max((lo - k[1]) * w - .5, 0), w - 1.001)
-    i, j = int(y), int(x); u, v = y - i, x - j
-    return (z[i, j] * (1 - u) + z[i + 1, j] * u) * (1 - v) + (z[i, j + 1] * (1 - u) + z[i + 1, j + 1] * u) * v
-slope = []
-for p in P:
-    at = lambda a: ground(p.y + 300 * math.sin(a) / KY, p.x + 300 * math.cos(a) / KX)
-    slope.append(max(abs(at(a) - at(a + math.pi)) for a in np.arange(4) * math.pi / 4) / 6)
+# ---------- 경사: 단지 안팎 길의 평균 경사 (tools/slope.py) ----------
+from slope import slopes
+slope = slopes(W, MG, KX, KY, 127, LAT0)
 
 # ---------- 세대수·준공연도 (있을 때만) ----------
 info, link = {}, {}; rebdate = ''
