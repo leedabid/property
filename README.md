@@ -11,7 +11,7 @@
 - `index.html`, `app.js`, `app.css`, `sw.js`: 앱
 - `data/index.json`: 시·군·구와 동 목록, `data/search.json`: 검색용, `data/<코드>.json`: 시·군·구별 단지, `data/<코드>.b.json`: 동 경계
 - `tools/match_more.py`: 한국부동산원 자료에 못 붙인 단지를 이웃 단지의 법정동으로 한 번 더 찾음. `--write` 없이 돌리면 정확도만 잼
-- `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
+- `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 더 찾는 곳이 없을 때까지(두 번쯤) 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
 - `tools/`: 자료를 다시 만드는 스크립트
 
 ## 자료 다시 만들기

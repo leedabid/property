@@ -86,6 +86,11 @@ def load(path, prices):
         k = c['keys'][0]
         if c['n'] == 1: c['names'] = c['names'] | extra.get((k, c['hh']), set())
         c['apt'] = 'row' not in c; c['names'] = fix(c['names']); c['road'] = addr.get((k, c['hh'], c['yr'])); c['dong'] = stem(re.sub(r'\d', '', k.split('|')[1].split()[-1])); c['gu'] = where.get(k, '')
+    rows_ = collections.defaultdict(list)
+    for c in cand:
+        if c['n'] == 1 and c['hh'] and c['apt']: rows_[c['keys'][0]].append(c)
+    for c in cand:                                                  # match_more 가 한 지번의 등록을 더해 만든 후보도 무엇을 더했는지 안다
+        if c['n'] > 1: c['parts'] = rows_[c['keys'][0]]
     for a in apt: a['names'] = fix((names(a['n']) or {norm(a['n'])}) | alias([a['n']])); a['p'] = (a['la'], a['ln']); a['d'] = stem(a['dong'])
     return cand, apt
 
@@ -105,6 +110,16 @@ def load_kapt(path, cand, apt):
         out.append(dict(keys=list(dict.fromkeys(f"{code[r['시군구'], um]}|{um}|{n}" for n in lots)), names=fix((names(name) or {norm(name)}) | alias([name])), bd=int(float(r['동수'] or 0)), hh=hh, yr=y if 1950 < y < 2100 else 0,
                         n=1, apt=True, kapt=True, road=(m[1], m[2]) if m else None, dong=stem(re.sub(r'\d', '', um.split()[-1]))))
     return out
+def joined(kapt, apt):
+    """한 지번의 여러 단지를 더한 세대수가 들어간 단지 → (단지, 그 지번의 K-apt 단지들, 이름과 동 수가 같은 자기 자료)"""
+    lot = collections.defaultdict(list)
+    for c in kapt:
+        for k in c['keys']: lot[k].append(c)
+    for a in apt:
+        l = lot.get(a['keys'][0], []) if len(a['keys']) == 1 and a['hh'] else []
+        if len(l) > 1 and sum(c['hh'] for c in l) == a['hh']:
+            v = {key(n) for n in variants(a['names'], (a['d'],))}
+            yield a, l, [c for c in l if c['bd'] == a['bd'] and v & {key(n) for n in variants(c['names'], (a['d'], c['dong']))}]
 def unused(kapt, apt, new):
     """K-apt 단지 가운데 이미 붙인 단지와 같은 지번이고, 그 지번에 하나뿐이거나 이름·세대수가 같은 것을 뺀다"""
     lot = collections.Counter(k for c in kapt for k in c['keys']); use = collections.defaultdict(list)
@@ -163,6 +178,10 @@ def number(s):
     v = [int(x) for x in re.findall(r'\d+', s)][:2]
     return (*v, 0, 0)[:2] if v else (-1, s)
 
+def parts(c):
+    """이 자료를 쓰면 함께 쓴 것으로 볼 등록들. 더한 값과 그 조각이 서로 다른 단지에 들어가면 세대수가 두 번 세어진다"""
+    return {(x['keys'][0], x['hh']) for x in c.get('parts', [])} | ({(c['keys'][0], c['hh'])} if 'split' not in c else set())
+
 class Finder:
     def __init__(self, cand, apt, parquet):
         ix = json.load(open(f'{DATA}/index.json')); self.box = {g['c']: g['b'] for g in ix['gu']}; self.apt = apt; self.taken = set(); self.skip = None; self.memo = {}; self.seen = {}; self.grid = {}
@@ -174,7 +193,9 @@ class Finder:
             if len(a['keys']) == 1:
                 k = a['keys'][0]; _, um, no = k.split('|'); r = road.get((k, a['hh'], a['yr'])); self.roads[a['id']].add(r and r[0])
                 for q, n in [(('지번', um.split()[-1]), no)] + ([(('길', r[0]), r[1])] if r else []): self.at.setdefault(q, []).append((number(n), a['p'], a['id']))
-        for c in cand: self.by[c['keys'][0][:4]].append(c)
+        for c in cand:
+            self.by[c['keys'][0][:4]].append(c)
+            if c['n'] > 1 and 'kapt' not in c and (c['keys'][0], c['hh']) in self.taken: self.taken |= parts(c)
 
     def locate(self, c, gu, me=None):
         """등록 자료 하나의 위치 후보 [(좌표, 오차m, 근거 수)]. 주소가 똑같은 곳이 없으면 같은 길의 가까운 번호로 어림한다(번호 하나에 약 10m)"""
@@ -206,7 +227,7 @@ class Finder:
         if a['gu'] not in self.grid: self.prepare(a['gu'])
         cell, none = self.grid[a['gu']]; out = []
         for c in cell.get((int(a['la'] / .008), int(a['ln'] / .01)), []) + none:
-            if self.skip is None and ('kapt' in c or (c['keys'][0], c['hh']) in taken) or self.skip is not None and ('kapt' not in c or id(c) in self.skip): continue
+            if self.skip is None and ('kapt' in c or parts(c) & taken) or self.skip is not None and ('kapt' not in c or id(c) in self.skip): continue
             l = self.memo[id(c), a['gu']]
             if me in self.own.get(c['keys'][0], ()) or me and (c['road'] or [0])[0] in self.roads.get(me, ()): l = self.locate(c, a['gu'], me)
             o = dict(c=c, d=None, e=0, n=0, far=0, q=a['bd'] / c['bd'] if a['bd'] and c['bd'] else 0)
@@ -253,7 +274,7 @@ class Finder:
             if all(len(x) == 1 for x in m) and sum(x[0]['bd'] for x in m) == a['bd']: hit.append([x[0] for x in m])
         return self.total(hit[0]) if len(hit) == 1 else None
 
-    def total(self, l): return dict(l[0], keys=sorted({c['keys'][0] for c in l}), hh=sum(c['hh'] for c in l), bd=sum(c['bd'] for c in l), parts=l)
+    def total(self, l): return dict(l[0], keys=sorted({c['keys'][0] for c in l}), hh=sum(c['hh'] for c in l), bd=sum(c['bd'] for c in l), parts=l, split=True)
 
     def find(self, a, taken, me=None):
         if re.search(r'\d동$', a['n']): return None                  # 지도에 단지의 한 동만 따로 그려진 곳
@@ -270,7 +291,6 @@ class Finder:
         if top == 2 and h[0]['q'] > 1 and any(o is not h[0] and o['s'] == 3 and o['d'] is not None for o in P): return None      # 동마다 따로 등록된 단지의 한 동일 수 있다
         return h[0]['c']
 
-parts = lambda c: [(x['keys'][0], x['hh']) for x in c.get('parts', [c])]
 
 def halves(cand, apt):
     """전에 붙인 것 가운데 나뉜 등록의 한쪽 세대수만 들어간 단지: 그 지번의 동 수 합이 지도와 같으면 합으로 고친다"""
@@ -286,7 +306,7 @@ def work(job):
     """구 하나를 맡는다. job: (구, 재 보기인지, 이미 쓴 자료, 볼 단지 번호)"""
     gu, test, taken, ids = job; out = []
     for i in ids:
-        a = F.apt[i]; c = F.find(a, taken - {(k, a['hh']) for k in a['keys']}, a['id']) if test else F.find(a, taken)
+        a = F.apt[i]; c = F.find(a, {x for x in taken if x[0] not in a['keys']}, a['id']) if test else F.find(a, taken)
         if c: out.append((i, c))
     return out
 def spread(pool, l, test, taken):
@@ -320,7 +340,9 @@ def main(csv_, prices, parquet, kapt, write):
         taken |= {p for _, c in new.values() for p in parts(c)}
         if len(new) == n: break
     if kapt:
-        f.skip = unused(kapt, apt, {i: (c['hh'], c['keys']) for i, (_, c) in new.items()}); by = collections.defaultdict(list); got = collections.defaultdict(list)
+        sums = list(joined(kapt, apt)); split = [(a, m[0]) for a, _, m in sums if len(m) == 1]; fixed += [(a, c['hh'], None) for a, c in split]
+        print(f'여러 단지를 더한 값이 들어간 단지 {len(split)}곳'); print(*((a['n'], a['bd'], a['hh'], '→', c['hh']) for a, c in split), sep='\n')
+        f.skip = unused(kapt, apt, {i: (c['hh'], c['keys']) for i, (_, c) in new.items()}) | {id(c) for a, l, m in sums for c in (m if len(m) == 1 else l)}; by = collections.defaultdict(list); got = collections.defaultdict(list)
         for c in kapt:
             for k in c['keys']: by[k].append(c)
         for a in apt:                                               # 지번은 아는데 세대수만 없던 새 아파트
