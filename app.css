@@ -77,8 +77,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 #ctl [aria-pressed=true]{background:var(--navy);color:#fff}
 .hkey{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:6px 12px;border-top:1px solid var(--line);font-size:12px}
 .hkey span{display:flex;align-items:center;gap:4px}.hkey i{width:12px;height:12px;border-radius:3px}
-#pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center}
-#pin b{padding:6px 12px;border-radius:8px;background:var(--navy);color:#fff}#pin i{width:3px;height:16px;background:var(--navy)}
+.wpin{display:flex;flex-direction:column;align-items:center;padding:0;border:0;background:none;pointer-events:none}
+.wpin b{padding:6px 12px;border-radius:8px;background:var(--navy);color:#fff}.wpin i{width:3px;height:16px;background:var(--navy)}
+.wname{gap:10px}.wname b{flex:none}.wname input{flex:1;min-width:0}
 /* 카카오 로고를 가리지 않도록 카드는 지도 아래에 둔다. 높이를 고정해 지도가 흔들리지 않게 한다 */
 #panel{flex:none;height:126px;padding:8px 14px;background:#fff;border-top:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden}
 #panel b.t{font-size:16px;line-height:1.35;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
