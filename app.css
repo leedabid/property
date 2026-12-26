@@ -127,6 +127,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .card{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%}
 .card .top{display:flex;align-items:center;gap:12px}
 .big{flex:none;width:48px;height:48px;border-radius:9px;display:grid;place-items:center;font-size:20px;font-weight:700}
+.card .col{min-width:0;overflow-wrap:anywhere}
 .card b{font-size:16px}
 .big.no{font-size:12px;line-height:1.25;text-align:center;word-break:keep-all;padding:0 8px}
 .tags{display:flex;flex-wrap:wrap;gap:6px}

@@ -48,7 +48,7 @@ const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '�
 /* ---------- 저장 ---------- */
 const MAXA = 40;                     // 관심지역은 40개 동까지. 시설 개수를 단지마다 받아 와서 너무 많으면 오래 걸린다
 const SK = 'apt.v2', KK = 'apt.kakaoKey';
-const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, areas: [], fav: {}, cmp: {}, info: {}, recent: [], last: null, bk: 0, big: false, seenFirst: false };
+const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, areas: [], fav: {}, cmp: {}, info: {}, recent: [], last: null, bk: 0, big: false, sd: {}, seenFirst: false };
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -73,6 +73,7 @@ function adopt(o) {
   if (Array.isArray(o.areas)) P.areas = [...new Set(o.areas.filter((x) => typeof x === 'string'))].slice(0, MAXA);
   if (Array.isArray(o.recent)) P.recent = o.recent.filter((x) => typeof x === 'string').slice(0, 5);
   if (obj(o.last) && num(o.last.lat) && num(o.last.lng)) P.last = { lat: o.last.lat, lng: o.last.lng, z: Math.max(1, Math.min(12, num(o.last.z) || 4)), area: String(o.last.area || '') };
+  if (obj(o.sd)) { P.sd = {}; for (const id in o.sd) if (/^\d{6}$/.test(o.sd[id])) P.sd[id] = String(o.sd[id]); }
   P.bk = num(o.bk); P.big = !!o.big; P.seenFirst = !!o.seenFirst;
   return true;
 }
@@ -703,7 +704,7 @@ function relax(now) {
 }
 function vRelax(R) {
   const l = relax(R.ok.length);
-  return `<div class="box"><b>${R.ok.length ? `맞는 단지가 ${R.ok.length}곳뿐이에요` : '조건에 맞는 단지가 없어요'}</b><span class="sub">${l.length ? '조건을 하나만 풀면 이만큼 늘어나요.' : '조건을 하나만 풀어서는 늘지 않아요. 두 가지 이상 풀거나 관심지역을 더 담아 보세요.'}</span>${l.map((x) => `<button class="btn row between" data-act="relax" data-v="${x.k}"><span>${x.t}</span><b style="color:var(--navy)">+${x.n}곳</b></button>`).join('')}</div>`;
+  return `<div class="box"><b>${R.ok.length ? `맞는 단지가 ${R.ok.length}곳뿐이에요` : '조건에 맞는 단지가 없어요'}</b><span class="sub">${l.length ? '조건을 하나만 풀면 이만큼 늘어나요.' : '조건을 하나만 풀어서는 늘지 않아요. 두 가지 이상 풀거나 관심지역을 더 담아 보세요.'}</span>${l.map((x) => `<button class="btn row between" style="text-align:left" data-act="relax" data-v="${x.k}"><span>${x.t}</span><b style="color:var(--navy)">+${x.n}곳</b></button>`).join('')}</div>`;
 }
 /* 맞는 단지가 적을 때, 5km 안의 다른 동에서 모든 조건이 확인된 단지를 찾는다. 카카오로 세는 시설 개수는 담은 뒤에 센다 */
 const NEAR = 5000;
@@ -750,12 +751,13 @@ ${many && l.length === 1 ? `<button class="btn" data-act="drop" data-v="${l[0]}"
 ${blank.length ? `<div class="warn" style="padding:10px 12px"><span>${blank.join(', ')} 조건은 직접 적은 단지에만 적용돼요. 아직 안 적은 곳도 목록에 남아 있어요.</span></div>` : ''}
 ${lack.length ? `<div class="warn" style="padding:10px 12px"><span>${lack.map((x) => `${x === '가격' ? '최근 1년 실거래가' : x === '평수' ? '고른 평수의 최근 1년 거래가' : x + ' 자료가'} 없는 단지 ${R.ok.filter((r) => r.un.includes(x)).length}곳`).join(', ')}은 빼지 않고 목록에 남겨 뒀어요.</span></div>` : ''}
 ${wait && !K.on ? `<div class="warn"><span>시설 개수는 카카오 지도를 켜야 받아 와요. 지금은 나머지 항목으로만 계산했어요.</span><button class="link" data-act="view" data-v="map">켜기</button></div>` : wait ? '<div class="warn" style="padding:10px 12px">시설 개수를 받는 중이라 순위가 바뀔 수 있어요.</div>' : lost ? '<div class="warn"><span>일부 시설 개수를 못 받았어요.</span><button class="link" data-act="retry">다시 받기</button></div>' : ''}
-${few && !wait ? vRelax(R) + vNear() : ''}
+${few && !wait && !R.ok.length ? vRelax(R) + vNear() : ''}
 ${done < top.length && !wait ? `<div class="box blue"><b style="font-size:16px">상위 ${top.length}곳의 ${TX ? '지금 나온 매물 가격도' : '가격과 평수를'} 확인해 볼까요?</b><span class="sub">${P.fl.price ? `적은 가격이 ${P.fl.price}억을 넘으면 목록에서 빠져요.` : '적은 가격은 목록과 비교표에 나와요.'}</span><button class="btn pri" data-act="price">확인 시작 (${done}/${top.length})</button></div>` : ''}
 ${(few && !wait) || R.ok.length ? '' : `<div class="box"><b>${R.hold.length ? '아직 확인이 끝난 단지가 없어요' : '조건에 맞는 단지가 없어요'}</b><span class="sub">${R.hold.length ? (!wait ? '필수로 고른 시설 개수를 못 받았어요. 위의 다시 받기를 눌러 주세요.' : K.on ? '필수로 고른 시설 개수를 세고 있어요.' : '필수로 고른 시설 개수는 카카오 지도를 켜야 셀 수 있어요.') : '필수 기준을 넓히거나 관심지역을 더 담아 보세요.'}</span></div>`}
 ${R.ok.length > 1 ? `<div class="col" style="gap:4px"><label class="row between"><span>정렬</span><select data-in="sort">${Object.keys(SORT).map((k) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${SORT[k][0]}</option>`).join('')}</select></label>${S.sort === 'price' || S.sort === 'per' ? `<span class="sub">${P.fl.py ? '' : '평수를 고르지 않아 단지마다 거래가 가장 많은 평수로 견줘요. '}가격을 모르는 단지는 맨 뒤에 있어요.</span>` : ''}</div>` : ''}
 ${R.ok.slice(0, S.more).map((r, i) => { const b = badge(r) || ['-', 't0']; return `<button class="card" data-act="det" data-v="${esc(r.c.id)}"><span class="top"><span class="big ${b[1]}">${b[0]}</span><span class="col"><b>${i + 1}. ${esc(r.c.s)}</b><span class="sub">${esc(areaOf(r.c.area).n)} · ${esc(basic(r.c))}</span><span class="sub">${esc(r.c.stN)} ${m(r.c.st)} · ${esc(r.c.scN)} ${m(r.c.sc)}</span></span></span>${chips(r) ? `<span class="tags">${chips(r)}</span>` : ''}<span class="row between sub"><span>${r.s === null ? '점수 없음' : r.n < r.N ? `${r.N}개 중 ${r.n}개 항목으로 계산` : `${r.N}개 항목 모두 반영`}</span><b style="font-size:13px;color:var(--ink);text-align:right">${esc(priceT(r.c.id))}${S.sort === 'per' && cost(r.c).per ? `<br>평당 ${Math.round(cost(r.c).per).toLocaleString()}만` : ''}</b></span></button>`; }).join('')}
 ${R.ok.length > S.more ? '<button class="btn" data-act="more">더 보기</button>' : ''}
+${few && !wait && R.ok.length ? vRelax(R) + vNear() : ''}
 ${R.hold.length ? `<h2>확인 필요</h2><span class="sub">필수 조건을 아직 확인하지 못해 순위에 넣지 않았어요.</span>${R.hold.map(mini).join('')}` : ''}
 ${R.outs.length ? `<button class="btn" data-act="outs" aria-expanded="${S.outOpen}">조건에서 빠진 단지 ${R.outs.length}곳 ${S.outOpen ? '접기' : '보기'}</button>${S.outOpen ? R.outs.map(mini).join('') : ''}` : ''}</div>`;
 }
@@ -773,6 +775,10 @@ function vPrice() {
 const links = (c) => `<div class="g2"><button class="btn" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button><button class="btn" data-act="kb" data-v="${esc(c.id)}">KB부동산</button></div><span class="sub">KB부동산은 단지 이름을 복사한 뒤 열어요.</span>`;
 const scoreT = (r) => (r.out ? '조건 밖' : r.hold ? '확인 필요' : r.s === null ? '점수 없음' : r.s + '점');
 
+/* 관심 단지에 새 실거래가 올라왔는지: 마지막으로 단지 화면을 열었을 때의 최근 계약일(P.sd)과 견준다 */
+const newest = (id) => (TR.get(id) || []).map((t) => [t[2][0], t[2][1]]).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
+function seenDeal(id) { const d = newest(id); if (d && P.fav[id] && P.sd[id] !== d[0]) { P.sd[id] = d[0]; save(); } }
+function fresh(id) { const d = newest(id); if (!d) return ''; if (!P.sd[id]) { seenDeal(id); return ''; } return d[0] > P.sd[id] ? `새 거래 ${eok(d[1])} · ${d[0].replace(/(..)(..)(..)/, '$1.$2.$3')}` : ''; }
 const favs = () => Object.keys(P.fav).sort((a, b) => P.fav[a] - P.fav[b]);
 function vFav() {
   const ids = favs(), l = ids.map((id) => AP.get(id)).filter(Boolean), cp = l.filter((c) => P.cmp[c.id]).slice(0, 3);
@@ -784,7 +790,7 @@ function vFav() {
     t = `<table><thead><tr><th scope="col" style="width:74px">비교</th>${cp.map((c) => `<th scope="col">${esc(c.n)}</th>`).join('')}</tr></thead><tbody>${line('총점', scoreT, (r) => (r.out ? null : r.s))}${line('가격', (r) => { const i = info(r.c.id), t = deal(r.c); return i.p ? i.p + '억' : t ? '실거래 ' + eok(t.won) : '미확인'; })}${line('평수', (r) => { const i = info(r.c.id), t = !i.p && deal(r.c); return t ? `약 ${t.a}평` : i.a ? i.a + '평' : '미확인'; })}${line('평당가', (r) => { const i = info(r.c.id), t = !i.p && deal(r.c); return (t ? per(t.won / 10000, t.a) : per(i.p, i.a)) || '미확인'; })}${line('세대수', nf(hhOf, '세대'))}${line('준공', (r) => (yrOf(r.c) ? yrOf(r.c) + '년' : '미확인'))}${on().map((k) => line(D[k].s, (r) => { const s = score(r.c, k); return s === null ? '못 받음' : s + '점'; }, (r) => score(r.c, k))).join('')}${line('메모', (r) => info(r.c.id).memo || '없음')}</tbody></table>`;
   }
   return `<div class="head"><h1>관심 단지</h1></div><div class="body">${old ? `<div class="warn"><span>${P.bk ? '백업한 지 7일이 넘었어요.' : '아직 백업한 적이 없어요.'} 기록은 이 폰에만 있어요.</span><button class="link" data-act="backup">백업</button></div>` : ''}
-${ids.length ? '<span class="sub">2~3곳을 체크하면 아래에서 비교해요.</span>' + l.map((c) => `<div class="row" style="background:#fff;border:1px solid var(--line);border-radius:10px;gap:0"><label style="width:48px;height:56px;display:grid;place-items:center"><input type="checkbox" data-act="cmp" data-v="${esc(c.id)}"${P.cmp[c.id] ? ' checked' : ''} aria-label="${esc(c.n)} 비교하기"></label><button class="grow row between" style="min-height:56px;padding:0 14px 0 0;border:0;background:none;text-align:left" data-act="det" data-v="${esc(c.id)}"><b>${esc(c.n)}</b><span class="sub" style="text-align:right">${[scoreT(evalC(c)), esc(priceT(c.id))].filter(Boolean).join(' · ')}</span></button></div>`).join('') + (l.length < ids.length ? `<span class="sub">${S.favBusy ? '저장한 단지를 불러오고 있어요.' : `${ids.length - l.length}곳은 지금 자료에서 찾지 못했어요. 적어 둔 기록은 그대로 있어요.`}</span>` : '') : '<h2>저장한 단지가 없어요</h2><span class="sub">단지 화면에서 별표를 누르면 여기에 모여요.</span>'}${t}</div>`;
+${ids.length ? '<span class="sub">2~3곳을 체크하면 아래에서 비교해요.</span>' + l.map((c) => `<div class="row" style="background:#fff;border:1px solid var(--line);border-radius:10px;gap:0"><label style="width:48px;height:56px;display:grid;place-items:center"><input type="checkbox" data-act="cmp" data-v="${esc(c.id)}"${P.cmp[c.id] ? ' checked' : ''} aria-label="${esc(c.n)} 비교하기"></label><button class="grow col" style="min-height:56px;padding:8px 14px 8px 0;justify-content:center;gap:2px;align-items:flex-start;border:0;background:none;text-align:left" data-act="det" data-v="${esc(c.id)}"><b>${esc(c.n)}</b><span class="sub">${[scoreT(evalC(c)), esc(priceT(c.id))].filter(Boolean).join(' · ')}</span>${fresh(c.id) ? `<span class="tag">${esc(fresh(c.id))}</span>` : ''}</button></div>`).join('') + (l.length < ids.length ? `<span class="sub">${S.favBusy ? '저장한 단지를 불러오고 있어요.' : `${ids.length - l.length}곳은 지금 자료에서 찾지 못했어요. 적어 둔 기록은 그대로 있어요.`}</span>` : '') : '<h2>저장한 단지가 없어요</h2><span class="sub">단지 화면에서 별표를 누르면 여기에 모여요.</span>'}${t}</div>`;
 }
 /* 관심 단지는 여러 구에 흩어져 있을 수 있어 검색 자료로 구를 찾아 받는다 */
 async function loadFavs() {
@@ -861,15 +867,15 @@ function oWork() {
   const l = S.wq.trim() ? search(S.wq) : [];
   return `<div class="full" style="z-index:50"><div class="head" style="border:0;padding-right:8px"><h1>직장이 어디예요?</h1>${closeB}</div>${field('wq', S.wq, '역, 회사, 건물 이름')}<div class="body" style="padding:16px 12px">${K.on ? '<button class="btn" data-act="pin">지도에서 직접 고르기</button>' : ''}${S.wq.trim() ? (l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.wkq || [])], 'wfound') + kakaoMore(S.wkq)) : ''}<span class="sub">직장 위치는 이 폰에만 저장돼요.</span></div></div>`;
 }
-/* 화면에 쓰는 면적의 달별 가운데값과 앞뒤 반년 비교. 양쪽 모두 3건은 있어야 오르내림을 말한다 */
+/* 화면에 쓰는 면적의 달별 가운데값과 앞뒤 반년 비교. 양쪽 모두 5건은 있어야 오르내림을 말한다 */
 function vFlow(c, tr) {
   const t = deal(c), m2 = t ? t.m2 : tr[0][0], h = ((HX.get(c.gu) || {})[c.id] || {})[m2]; if (!h) return '';
   const [n1, w1, n2, w2, l] = h, last = +TX.last.slice(0, 2) * 12 + +TX.last.slice(2, 4), x = (d) => 8 + 304 * (11 - (last - (+d.slice(0, 2) * 12 + +d.slice(2)))) / 11;
   const v = l.map((a) => a[1]), lo = Math.min(...v), hi = Math.max(...v), y = (w) => (hi === lo ? 45 : 80 - 70 * (w - lo) / (hi - lo)), pct = Math.round(1000 * (w2 - w1) / w1) / 10;
-  const mT = (d) => `${+d.slice(0, 2)}년 ${+d.slice(2)}월`, pick = l.find((a) => a[0] === S.mon), pt = l.map((a) => `${x(a[0]).toFixed(1)},${y(a[1]).toFixed(1)}`);
-  return `<div class="col" style="gap:4px"><h2>전용 ${m2}㎡ 1년 흐름</h2><b style="color:var(--navy)">${n1 < 3 || n2 < 3 ? '거래가 적어 오르내림을 말하기 어려워요' : Math.abs(pct) < 1 ? '앞 반년과 거의 같아요' : `앞 반년보다 ${Math.abs(pct)}% ${pct > 0 ? '올랐어요' : '내렸어요'}`}</b><span class="sub">${n1 < 3 || n2 < 3 ? `앞 반년 ${n1}건, 뒤 반년 ${n2}건` : `가운데값 ${eok(w1)}(${n1}건) → ${eok(w2)}(${n2}건)`}. 층과 동이 섞여 있어 참고용이에요.</span>
+  const mT = (d) => `${+d.slice(0, 2)}년 ${+d.slice(2)}월`, mS = (d) => d.slice(0, 2) + '.' + d.slice(2), pick = l.find((a) => a[0] === S.mon), pt = l.map((a) => `${x(a[0]).toFixed(1)},${y(a[1]).toFixed(1)}`);
+  return `<div class="col" style="gap:4px"><h2>전용 ${m2}㎡ 1년 흐름</h2><b style="color:var(--navy)">${n1 < 5 || n2 < 5 ? '거래가 적어 오르내림을 말하기 어려워요' : Math.abs(pct) < 1 ? '앞 반년과 거의 같아요' : `앞 반년보다 ${Math.abs(pct)}% ${pct > 0 ? '올랐어요' : '내렸어요'}`}</b><span class="sub">${n1 < 5 || n2 < 5 ? `앞 반년 ${n1}건, 뒤 반년 ${n2}건` : `가운데값 ${eok(w1)}(${n1}건) → ${eok(w2)}(${n2}건)`}. 층과 동이 섞여 있어 참고용이에요.</span>
 <svg viewBox="0 0 320 90" style="width:100%" role="group" aria-label="달마다 거래 가격의 가운데값"><path d="M8 10H312M8 80H312" stroke="#D9DEE7"/><polyline points="${pt.join(' ')}" fill="none" stroke="#1D3A8A" stroke-width="2"/>${l.map((a) => `<circle cx="${x(a[0]).toFixed(1)}" cy="${y(a[1]).toFixed(1)}" r="${pick === a ? 6 : 4}" fill="#1D3A8A" stroke="#F3F5F8" stroke-width="2"/><rect data-act="mon" data-v="${a[0]}" x="${(x(a[0]) - 13).toFixed(1)}" y="0" width="26" height="90" fill="transparent" role="button" tabindex="0" aria-label="${mT(a[0])} ${eok(a[1])}, ${a[2]}건"/>`).join('')}</svg>
-<div class="row between sub"><span>${mT(l[0][0])}</span><span style="color:var(--ink);font-weight:600">${pick ? `${mT(pick[0])} · ${eok(pick[1])} · ${pick[2]}건` : hi > lo ? `가장 낮은 달 ${eok(lo)}, 높은 달 ${eok(hi)}` : ''}</span><span>${l.length > 1 ? mT(l[l.length - 1][0]) : ''}</span></div></div>`;
+<div class="row between sub"><span>${mS(l[0][0])}</span><span>${l.length > 1 ? mS(l[l.length - 1][0]) : ''}</span></div><b style="font-size:13px">${pick ? `${mT(pick[0])}: ${eok(pick[1])} (${pick[2]}건)` : hi > lo ? `달마다 ${eok(lo)}~${eok(hi)} 사이. 점을 누르면 그 달 가격이 나와요.` : ''}</b></div>`;
 }
 /* 같은 동에서 비슷한 넓이(5평 안쪽)의 평당가와 견준다 */
 function vPeer(c) {
@@ -877,7 +883,7 @@ function vPeer(c) {
   const l = inArea(c.area).filter((x) => x !== c).flatMap((x) => (TR.get(x.id) || []).map((y) => ({ a: pyOf(y[0]), y })).filter((y) => Math.abs(y.a - t.a) <= 5).slice(0, 1)).map(({ a, y }) => rep(y).won / a).sort((a, b) => a - b);
   if (l.length < 4) return '';
   const mid = l[l.length >> 1], me = t.won / t.a, d = Math.round(100 * (me - mid) / mid);
-  return `<div class="box"><b>평당 ${Math.round(me).toLocaleString()}만 원, ${esc(areaOf(c.area).n)}에서 ${Math.abs(d) < 3 ? '중간쯤이에요' : `중간보다 ${Math.abs(d)}% ${d > 0 ? '비싸요' : '싸요'}`}</b><span class="sub">비슷한 넓이의 다른 단지 ${l.length}곳과 견줬어요. 준공연도나 위치 차이는 따지지 않았어요.</span></div>`;
+  return `<div class="box"><b>평당 ${Math.round(me).toLocaleString()}만 원, ${esc(areaOf(c.area).n)}에서 ${Math.abs(d) < 3 ? '중간쯤이에요' : `중간보다 ${Math.abs(d)}% ${d > 0 ? '비싸요' : '싸요'}`}</b><span class="sub">비슷한 넓이의 다른 단지 ${l.length}곳과 견줬어요. 준공연도, 단지 크기, 위치 차이는 따지지 않았어요.</span></div>`;
 }
 function vDeals(tr) {
   const l = tr.slice().sort((a, b) => a[0] - b[0]);
@@ -900,7 +906,7 @@ ${c.bd ? f('아파트 동 수', c.bd + '개') : ''}${f('가까운 역', `${c.stN
 <div class="box${none.length ? ' blue' : ''}"><b style="font-size:16px">${none.length ? none.join(', ') + (none[none.length - 1] === '가격' ? '은' : '는') + ' 아직 없어요' : tr && !i.p ? '지금 나온 매물 가격 적기' : '적은 내용 고치기'}</b><span class="sub">아래에서 보고 적으면 이 화면과 추천, 비교표에 나와요.</span>${links(c)}<div class="g2"><label class="fld">매매 가격 (억)<input inputmode="decimal" data-in="i.p" value="${esc(i.p)}" placeholder="예: 9.8"></label><label class="fld">평수 (공급면적)<input inputmode="decimal" data-in="i.a" value="${esc(i.a)}" placeholder="예: 32"></label><label class="fld">세대수<input inputmode="numeric" data-in="i.hh" value="${esc(i.hh)}" placeholder="${c.hh || '예: 840'}"></label><label class="fld">준공연도<input inputmode="numeric" data-in="i.yr" value="${esc(i.yr)}" placeholder="${c.yr || '예: 2009'}"></label></div></div>`;
   } else h = `<label class="fld">메모<textarea rows="3" data-in="i.memo" placeholder="직접 가 보고 느낀 점">${esc(i.memo)}</textarea></label><div class="col"><h2>가서 확인할 것</h2>${CHK.map((x, j) => `<label class="row item" style="min-height:48px;gap:12px"><input type="checkbox" data-act="chk" data-v="${j}"${i.c && i.c[j] ? ' checked' : ''}>${x}</label>`).join('')}</div>`;
   const fav = !!P.fav[c.id];
-  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row" style="padding:14px 6px 10px 16px;gap:10px">${r.N || r.out ? `<span class="big ${r.out ? 't0 no' : bg[1]}" style="width:52px;height:52px">${r.out ? '조건 밖' : bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2><span class="sub">${esc(guName(A.g))} ${esc(A.n)} · ${esc(basic(c))}</span></div><button class="icon" style="color:var(--navy)" data-act="fav" data-v="${esc(c.id)}" aria-label="관심 단지 저장" aria-pressed="${fav}">${ic(I.star, 24).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}</button>${closeB}</div><div class="tabs">${['점수', '가격·정보', '직접 가 보기'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row" style="padding:14px 6px 2px 16px;gap:10px">${r.N || r.out ? `<span class="big ${r.out ? 't0 no' : bg[1]}" style="width:52px;height:52px">${r.out ? '조건 밖' : bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2></div><button class="icon" style="color:var(--navy)" data-act="fav" data-v="${esc(c.id)}" aria-label="관심 단지 저장" aria-pressed="${fav}">${ic(I.star, 24).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}</button>${closeB}</div><div class="row between" style="padding:0 6px 4px 16px"><span class="sub">${esc(guName(A.g))} ${esc(A.n)} · ${esc(basic(c))}</span><button class="link" data-act="share" data-v="${esc(c.id)}">보내기</button></div><div class="tabs">${['점수', '가격·정보', '직접 가 보기'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
 }
 
 /* ---------- 동작 ---------- */
@@ -919,7 +925,7 @@ function view(v) {
   if (v === 'fav') loadFavs();
 }
 function openReg(focus) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; drawOver(); if (!IX) return; loadSearch().then(() => { if (S.over === 'reg' && S.q) drawOver(); }, () => say('검색 자료를 못 받았어요. 연결을 확인해 주세요')); if (focus) { const i = $('[data-in=q]'); if (i) i.focus(); } }
-function openDet(id) { S.mon = ''; if (AP.has(id)) loadFlow(AP.get(id).gu); S.det = id; S.tab = 0; S.over = 'detail'; const c = AP.get(id); if (c) need([c]); drawOver(); }
+function openDet(id) { S.mon = ''; if (AP.has(id)) { loadFlow(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = 0; S.over = 'detail'; const c = AP.get(id); if (c) need([c]); drawOver(); }
 function setWork(n, lat, lng) { P.work = { n, lat, lng }; save(); S.pin = null; S.over = ''; view('cond'); say('직장을 ' + n + '(으)로 정했어요'); }
 function startPin(n, lat, lng) { S.pin = n || true; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (K.map) { K.map.setLevel(4); if (lat) K.map.setCenter(new kakao.maps.LatLng(lat, lng)); } }
 function nextPrice() { S.dp = S.da = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }
@@ -938,6 +944,10 @@ const ACT = {
   pre: (i) => { const o = PRE[i][1]; if (isPre(o)) { P.lv = S.prel || {}; S.prel = null; } else { if (!PRE.some((x) => isPre(x[1]))) S.prel = { ...P.lv }; P.lv = { ...o }; } S.top = null; save(); drawScreen(); },
   big: () => { P.big = !P.big; save(); setBig(); draw(); },
   addnear: (a) => { pickAdd(picks().length ? [a] : [S.area, a]); S.scope = 'all'; say(`${areaOf(a).n}을 관심지역에 담았어요`); $('#screen .body').scrollTop = 0; loadPool().then(() => { need(pool()); drawScreen(); }); },
+  share: async (id) => {
+    const c = AP.get(id), p = priceT(id), t = `${c.n}\n${guName(c.gu)} ${areaOf(c.area).n} · ${basic(c)}${p ? '\n' + p : ''}\n${c.stN} 직선 ${m(c.st)}`, url = `https://map.kakao.com/link/map/${encodeURIComponent(c.n.replace(/[,/]/g, ' '))},${c.lat},${c.lng}`;
+    try { if (navigator.share) return await navigator.share({ title: c.n, text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); say('단지 정보를 복사했어요. 메시지에 붙여 넣으세요'); } catch (e) { if (e.name !== 'AbortError') say('이 브라우저에서는 보낼 수 없어요'); }
+  },
   mon: (v) => { S.mon = S.mon === v ? '' : v; drawOver(); },
   relax: (k) => { if (FL[k]) P.fl[k] = 0; else P.lv[k] = 2; S.top = null; save(); drawScreen(); say(FL[k] ? `${FL[k].t} 조건을 껐어요` : `${D[k].t}: 필수를 중요로 낮췄어요`); },
   reset: () => { P.lv = {}; for (const k in FL) P.fl[k] = 0; S.top = null; save(); drawScreen(); say('조건을 모두 껐어요'); },
@@ -967,7 +977,7 @@ const ACT = {
   kb: async (id) => { const n = nameFor(AP.get(id)); let ok = false; try { const w = navigator.clipboard.writeText(n); go('https://kbland.kr/map'); await w; ok = true; } catch { /* 아래에서 안내 */ } say(ok ? '단지 이름을 복사했어요. KB부동산 검색창에 붙여 넣으세요' : `KB부동산에서 "${n}"을 검색해 주세요`); if (S.view === 'price') { S.back = true; drawScreen(); } },
   route: (id) => { const c = AP.get(id), n = (s) => encodeURIComponent(s.replace(/[,/]/g, ' ')); go(`https://map.kakao.com/link/by/traffic/${n(c.n)},${c.lat},${c.lng}/${n(P.work.n)},${P.work.lat},${P.work.lng}`); },
   show: (id) => { const c = AP.get(id); goTo(c.lat, c.lng, 3, { area: c.area, sel: c.id }); if (K.on) openMap(); },
-  fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; } else P.fav[id] = Date.now(); save(); drawOver(); if (S.view === 'fav') drawScreen(); },
+  fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
   cmp: (id) => { if (P.cmp[id]) delete P.cmp[id]; else if (favs().filter((x) => P.cmp[x]).length >= 3) say('비교는 3곳까지 할 수 있어요'); else P.cmp[id] = 1; save(); drawScreen(); },
   chk: (j) => { const c = CHK.map((_, k) => !!(info(S.det).c || [])[k]); c[j] = !c[j]; setInfo(S.det, { c }); },
   sido: (v) => { S.sido = +v; S.gu = -1; S.city = ''; drawOver(); }, gu: (v) => { S.gu = +v; drawOver(); $('#over .body').scrollTop = 0; }, city: (v) => { S.city = v; drawOver(); },
