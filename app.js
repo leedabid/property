@@ -317,7 +317,7 @@ function kakaoStart() {
   s.onerror = () => fail(navigator.onLine === false ? 'slow' : 'key');
   s.onload = () => {
     if (!window.kakao || !kakao.maps) return fail('key');
-    kakao.maps.load(() => { if (K.state !== 'load') return; clearTimeout(t); K.state = ''; K.on = true; K.places = new kakao.maps.services.Places(); drawNoMap(); if (S.view === 'map') { openMap(); if (S.want && !S.over) openPick(); } else draw(); });
+    kakao.maps.load(() => { if (K.state !== 'load') return; clearTimeout(t); K.state = ''; K.on = true; K.places = new kakao.maps.services.Places(); drawNoMap(); if (S.view === 'map') { openMap(); if (S.want && !S.over) openPick(); } else { draw(); fill(); } });
   };
   document.head.append(s);
 }
@@ -1023,7 +1023,7 @@ const ACT = {
   want: (k) => { if (P.lv[k]) delete P.lv[k]; else P.lv[k] = 2; S.top = null; save(); drawScreen(); fill(); if (k === 'wk' && P.lv.wk && !P.work) ACT.wk(); },
   adv: () => { S.adv = !S.adv; drawScreen(); }, key0: () => { P.seenKey = true; save(); drawMap(); }, key1: () => { P.seenKey = false; save(); drawMap(); },
   close: () => { closeOver(); }, reg: () => (K.on ? openPick() : openReg()), pickon: () => openPick(), nopick: () => endPick(false), donepick: () => endPick(true), donereg: () => { S.scope = 'all'; view('rank'); }, find: () => openReg(true),
-  lv: (v, k) => { P.lv[k] = +v; if (!P.lv[k]) delete P.lv[k]; S.top = null; save(); drawScreen(); if (k === 'wk' && +v && !P.work) ACT.wk(); },
+  lv: (v, k) => { P.lv[k] = +v; if (!P.lv[k]) delete P.lv[k]; S.top = null; save(); drawScreen(); fill(); if (k === 'wk' && +v && !P.work) ACT.wk(); },
   py: (v) => { P.fl.py = pyToggle(P.fl.py, pyBand(+v)); S.top = null; save(); drawScreen(); },
   pre: (i) => { const o = PRE[i][1]; if (isPre(o)) { P.lv = S.prel || {}; S.prel = null; } else { if (!PRE.some((x) => isPre(x[1]))) S.prel = { ...P.lv }; P.lv = { ...o }; } S.top = null; save(); drawScreen(); fill(); if (P.lv.wk && !P.work) ACT.wk(); },
   big: () => { P.big = !P.big; save(); setBig(); draw(); },
@@ -1105,9 +1105,9 @@ document.addEventListener('input', (e) => {
   const t = e.target, k = t.dataset.in; if (!k) return;
   if (k === 'q' || k === 'wq') { S[k] = t.value; S[k === 'q' ? 'kq' : 'wkq'] = null; clearTimeout(S.qt); S.qt = setTimeout(drawOver, e.isComposing ? 250 : 120); }
   else if (k === 'price') { P.fl.price = parseFloat(dec(t)) || 0; save(); document.querySelectorAll('[data-act=fl][data-k=price]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.v === P.fl.price)); drawLive(); }
-  else if (k === 'lim') { P.lim[t.dataset.k] = +t.value; S.top = null; save(); $(`[data-lt=${t.dataset.k}]`).textContent = limT(t.dataset.k); }
-  else if (k === 'rad') { const x = t.dataset.k; P.rad[x] = +t.value; S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); $(`[data-us=${x}]`).textContent = usual(x); }
-  else if (k === 'cnt') { const x = t.dataset.k, v = t.value.replace(/\D/g, '').slice(0, 3); if (v !== t.value) t.value = v; if (+v > D[x].max) say(`카카오는 종류마다 ${CAP}곳까지만 알려 줘서 ${D[x].max}곳까지 정할 수 있어요`); if (+v) { P.lim[x] = Math.min(D[x].max, +v); S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); } }
+  else if (k === 'lim') { P.lim[t.dataset.k] = +t.value; S.top = null; save(); $(`[data-lt=${t.dataset.k}]`).textContent = limT(t.dataset.k); drawLive(); }
+  else if (k === 'rad') { const x = t.dataset.k; P.rad[x] = +t.value; S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); $(`[data-us=${x}]`).textContent = usual(x); drawLive(); clearTimeout(S.rt); S.rt = setTimeout(() => need(pool()), 400); }   // 거리를 다 옮긴 뒤에 다시 센다
+  else if (k === 'cnt') { const x = t.dataset.k, v = t.value.replace(/\D/g, '').slice(0, 3); if (v !== t.value) t.value = v; if (+v > D[x].max) say(`카카오는 종류마다 ${CAP}곳까지만 알려 줘서 ${D[x].max}곳까지 정할 수 있어요`); if (+v) { P.lim[x] = Math.min(D[x].max, +v); S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); drawLive(); } }
   else if (k === 'pyL' || k === 'pyH') {
     const L = $('[data-in=pyL]'), H = $('[data-in=pyH]'); if (+L.value > +H.value) t.value = (k === 'pyL' ? H : L).value;
     P.fl.py = pyNorm([[+L.value, +H.value >= PYM ? INF : +H.value + 1]]); S.top = null; save(); L.style.zIndex = +L.value > PYM / 2 ? 3 : '';
