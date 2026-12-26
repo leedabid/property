@@ -304,7 +304,7 @@ function condText() {
 const nCond = () => on().length + Object.values(P.fl).filter(Boolean).length;
 
 /* ---------- 카카오 ---------- */
-const K = { on: false, state: '', map: null, places: null };
+const K = { on: false, state: '', map: null, places: null, aim: null, size: '' };
 let q = [], run = 0, bad = 0;
 function kakaoStart() {
   const key = read(KK);
@@ -353,16 +353,30 @@ const soon = () => { if (!soonT) soonT = setTimeout(() => { soonT = 0; if (S.vie
 /* ---------- 지도 ---------- */
 const LAB = new Map();               // 화면에 올라간 이름표
 const NAMES = 5, DONGS = 7;          // 이 단계까지 단지 이름, 동 묶음. 그보다 멀면 구 묶음
+/* 카카오는 지도 칸이 숨겨져 있거나 크기가 바뀐 줄 모르면 엉뚱한 자리를 가운데로 잡는다.
+   그래서 옮길 곳(K.aim)을 적어 두고, 칸이 보일 때 크기를 다시 재게 한 다음 가운데를 맞춘다. 손으로 지도를 움직이면 K.aim 은 지운다 */
+function place() {
+  const e = $('#map'), w = e.clientWidth, h = e.clientHeight; if (!K.map || !w || !h) return;
+  const a = K.aim, c = K.map.getCenter(); K.size = w + 'x' + h; K.map.relayout();
+  if (!a) return K.map.setCenter(c);
+  if (K.map.getLevel() !== a.z) K.map.setLevel(a.z);
+  const t = $('#topbar').getBoundingClientRect(), up = a.sel && t.height ? (t.bottom - e.getBoundingClientRect().top) / 2 : 0;   // 고른 단지는 위쪽 검색 상자에 가리지 않는 자리의 가운데로. 3단계에서 1px 이 1m
+  K.map.setCenter(new kakao.maps.LatLng(a.lat + up * 2 ** (a.z - 3) / 111000, a.lng));
+}
+function moveTo(lat, lng, z, sel = false) { K.aim = { lat, lng, z, sel }; place(); }
 function openMap() {
   if (!IX || !K.on) return;
   $('#mapview').hidden = false;
   if (!K.map) {
-    const a = P.last || { lat: 37.4995, lng: 127.063, z: 4 };
+    const a = K.aim || P.last || { lat: 37.4995, lng: 127.063, z: 4 };
     K.map = new kakao.maps.Map($('#map'), { center: new kakao.maps.LatLng(a.lat, a.lng), level: a.z });
     K.map.setMaxLevel(12);
     kakao.maps.event.addListener(K.map, 'idle', idle);
     kakao.maps.event.addListener(K.map, 'click', (e) => tapMap(e.latLng));
-  } else K.map.relayout();
+    for (const t of ['pointerdown', 'wheel']) $('#map').addEventListener(t, () => { K.aim = null; }, { capture: true, passive: true });
+    new ResizeObserver(() => { const e = $('#map'); if (S.view === 'map' && e.clientHeight && K.size !== e.clientWidth + 'x' + e.clientHeight) { place(); idle(); } }).observe($('#map'));
+  }
+  place();
   if (S.move && !S.pick && !S.pin && picks().length) { S.move = false; if (picks().length > 1) return showPicks(); return goArea(picks()[0]); }
   idle();
 }
@@ -372,7 +386,7 @@ const hit = (b, lat, lng) => lat > b[0] && lat < b[2] && lng > b[1] && lng < b[3
 const tier = () => { const z = K.map.getLevel(); return z <= NAMES && !S.pick ? 'apt' : z <= DONGS || S.fg >= 0 ? 'dong' : 'gu'; };
 const seeGu = () => { const b = bounds(0); return IX.gu.map((_, i) => i).filter((i) => cross(IX.gu[i].b, b)); };
 const dongGu = () => (K.map.getLevel() <= DONGS ? seeGu() : S.fg >= 0 ? [S.fg] : []);
-function fitTo(b, pad) { K.map.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(b[0], b[1]), new kakao.maps.LatLng(b[2], b[3])), ...pad); }
+function fitTo(b, pad) { K.aim = null; K.map.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(b[0], b[1]), new kakao.maps.LatLng(b[2], b[3])), ...pad); }
 const PAD = () => [$('#topbar').offsetHeight + 14, 8, 8, 8];
 /* 구 하나에 맞춘다. 넓은 군은 멀리서 보게 되지만 그 구의 동은 계속 보여 준다 */
 function focusGu(i) {
@@ -412,11 +426,11 @@ function openPick() {
 /* 고르기를 끝내고 고른 곳이 다 보이게 한다 */
 function endPick(show) {
   if (S.ask) { S.pick = false; S.fg = -1; return show ? askNext() : ask(1, S.ask.one); }
-  S.pick = false; S.fg = -1; draw(); K.map.relayout();
+  S.pick = false; S.fg = -1; draw(); place();
   const l = picks();
   if (show && l.length === 1) return goArea(l[0]);
   if (show && l.length) return showPicks();
-  const b = S.prev; if (b) { K.map.setLevel(b.z); K.map.setCenter(new kakao.maps.LatLng(b.lat, b.lng)); }
+  const b = S.prev; if (b) moveTo(b.lat, b.lng, b.z);
   idle();
 }
 async function showPicks() {
@@ -478,8 +492,9 @@ async function goTo(lat, lng, z, o = {}) {
   P.last = { ...rough({ lat, lng }), z, area: '' };
   if (o.area) { setArea(o.area); P.last.area = areaKey(o.area); }
   save();
-  if (K.map) { K.map.setLevel(z); K.map.setCenter(new kakao.maps.LatLng(lat, lng)); }
+  K.aim = { lat, lng, z, sel: !!o.sel };
   draw();
+  if (S.view === 'map') openMap();      // 지도 칸이 화면에 나온 뒤에 옮긴다
   if (o.area && !K.on) { try { await loadGu(+o.area.split(':')[0]); S.err = ''; } catch { S.err = '단지 자료를 못 받았어요'; } draw(); }
 }
 const goArea = (a) => { const x = areaOf(a); if (x) goTo(x.lat, x.lng, 4, { area: a }); };
@@ -888,14 +903,27 @@ function vTools() {
 /* ---------- 겹쳐 뜨는 화면 ---------- */
 function drawOver() {
   const e = $('#over'), f = document.activeElement, keep = e.contains(f) && f.dataset.in ? [f.dataset.in, f.selectionStart] : null, b = e.querySelector('.body'), top = b && e.dataset.v === S.over + S.tab + S.det ? b.scrollTop : 0;
+  if (keep && b && (f.dataset.in === 'q' || f.dataset.in === 'wq') && e.dataset.v === S.over + S.tab + S.det && drawAround(f)) return;
   e.innerHTML = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
   const n = e.querySelector('.body'); if (n) n.scrollTop = top;
   if (keep) { const i = e.querySelector(`[data-in="${keep[0]}"]`); if (i) { i.focus(); try { i.setSelectionRange(keep[1], keep[1]); } catch { /* 숫자 칸 */ } } }
 }
+/* 검색 칸에 적는 동안에는 칸을 그대로 두고 나머지만 새로 그린다. 칸을 새로 만들면 천지인 자판이 조합하던 글자가 끊겨 ㅋ 이 ㄱㄱ 이 된다 */
+function drawAround(f) {
+  const t = document.createElement('template'); t.innerHTML = { reg: oReg, work: oWork }[S.over]();
+  const g = t.content.querySelector(`[data-in="${f.dataset.in}"]`); if (!g || g.getAttribute('value') !== f.value) return false;
+  const old = f.parentElement, now = g.parentElement, box = old.parentElement, l = [...now.parentElement.children], i = l.indexOf(now), top = box.querySelector('.body').scrollTop;
+  for (const x of [...box.children]) if (x !== old) x.remove();
+  old.before(...l.slice(0, i)); old.after(...l.slice(i + 1)); box.querySelector('.body').scrollTop = top;
+  return true;
+}
 const loadSearch = async () => { if (!SR) { const j = await getJSON(`data/search.json?v=${IX.ver}`); j.apt.forEach((a) => { a[4] = norm(a[0]); }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
 const norm = (s) => s.replace(/아파트|\s/g, '').toLowerCase();
+/* 아직 다 적지 않은 낱자(ㅋ, 천지인의 점)는 빼고 찾는다 */
+const typed = (t) => t.replace(/[\u3131-\u318E\u1100-\u11FF\u00B7\u2025\s]+$/, '');
 function search(t, apts = true) {
   if (!SR) return null;
+  t = typed(t);
   const s = t.replace(/\s/g, ''), a = norm(t); if (!s) return [];
   const r = [], set = new Set();
   for (const d of SR.dong) if (d[0].includes(s) || d[4].includes(s)) { const k = d[1] + d[0]; if (!set.has(k)) { set.add(k); r.push({ t: d[0], s: guName(d[1]), lat: d[2], lng: d[3], z: 4, w: (d[0].startsWith(s) ? 0 : 1) + d[0].length / 100 }); } }
@@ -913,7 +941,7 @@ function oReg() {
   if (!IX) return `<div class="full"><div class="head" style="padding-right:8px"><h1>어느 지역을 볼까요?</h1>${closeB}</div><div class="body"><b>${S.err ? '단지 자료를 못 받았어요' : '동네 목록을 받고 있어요'}</b>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div></div>`;
   if (S.q.trim()) {
     const l = search(S.q);
-    h = l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.kq || [])], 'found') + (l.length || (S.kq && S.kq.length) ? '' : '<span class="sub">담긴 자료에는 없어요.</span>') + kakaoMore(S.kq);
+    h = l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.kq || [])], 'found') + (l.length || (S.kq && S.kq.length) ? '' : `<span class="sub">${typed(S.q) ? '담긴 자료에는 없어요.' : '한 글자 넘게 적으면 찾아 드려요.'}</span>`) + (typed(S.q) ? kakaoMore(S.kq) : '');
   } else {
     const g = IX.gu, seoul = g.map((x, i) => [x, i]).filter(([x]) => x.sido === '서울'), gg = g.map((x, i) => [x, i]).filter(([x]) => x.sido !== '서울');
     if (S.gu >= 0) h = `<div class="row"><button class="icon" data-act="gu" data-v="-1" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 class="grow" style="font-size:18px">${esc(guName(S.gu))}</h2><button class="link" data-act="guall">${guAreas(S.gu).every(picked) ? '모두 빼기' : '전체 담기'}</button></div>${S.ask ? '<span class="sub">동을 잘 모르면 전체 담기를 누르세요.</span>' : ''}<div class="wrap">${guAreas(S.gu).map(areaChip).join('')}</div>`;
@@ -1007,7 +1035,7 @@ function view(v) {
 function openReg(focus) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; drawOver(); if (!IX) return; loadSearch().then(() => { if (S.over === 'reg' && S.q) drawOver(); }, () => say('검색 자료를 못 받았어요. 연결을 확인해 주세요')); if (focus) { const i = $('[data-in=q]'); if (i) i.focus(); } }
 function openDet(id) { S.mon = ''; if (AP.has(id)) { loadFlow(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = 0; S.over = 'detail'; const c = AP.get(id); if (c) need([c]); drawOver(); }
 function setWork(n, lat, lng) { P.work = { n, lat, lng, own: 1 }; P.rework = false; save(); S.pin = null; S.over = ''; condBack(); say('직장을 ' + n + '(으)로 정했어요'); }
-function startPin(n, lat, lng) { S.pin = { n: n || '', at: null }; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (K.map) { K.map.setLevel(4); if (lat) K.map.setCenter(new kakao.maps.LatLng(lat, lng)); } }
+function startPin(n, lat, lng) { S.pin = { n: n || '', at: null }; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (!K.map) return; if (lat) moveTo(lat, lng, 4); else { K.aim = null; K.map.setLevel(4); } }
 function nextPrice() { S.dp = S.da = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }
 
 const areaSet = (v, l) => (v === 'all' ? l : v[0] === 'g' ? l.filter((a) => a.startsWith(v.slice(1) + ':')) : [v]);
@@ -1048,7 +1076,7 @@ const ACT = {
   again: () => { K.state = ''; kakaoStart(); }, delkey: () => { write(KK, null); say('키를 지웠어요. 앱을 다시 열면 적용돼요'); drawScreen(); },
   lab: (id) => { S.sel = S.sel === id ? '' : id; const c = AP.get(id); if (S.sel && c) setArea(c.area); drawMap(); }, unsel: () => { S.sel = ''; drawMap(); },
   cdong: (a) => goArea(a),
-  zin: () => K.map.setLevel(K.map.getLevel() - 1, { animate: true }), zout: () => K.map.setLevel(K.map.getLevel() + 1, { animate: true }),
+  zin: () => { K.aim = null; K.map.setLevel(K.map.getLevel() - 1, { animate: true }); }, zout: () => { K.aim = null; K.map.setLevel(K.map.getLevel() + 1, { animate: true }); },
   sky: () => { S.sky = !S.sky; K.map.setMapTypeId(S.sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); drawMap(); },
   hill: () => { S.hill = !S.hill; const t = kakao.maps.MapTypeId.TERRAIN; S.hill ? K.map.addOverlayMapTypeId(t) : K.map.removeOverlayMapTypeId(t); drawMap(); },
   here: () => { const add = !!S.ask; if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => { const o = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!add) goTo(o.lat, o.lng, 4); else if (S.ask) askAt(o); }, () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
@@ -1060,7 +1088,7 @@ const ACT = {
   naver: (id) => { go('https://m.land.naver.com/search/result/' + encodeURIComponent(nameFor(AP.get(id)))); if (S.view === 'price') { S.back = true; drawScreen(); } },
   kb: async (id) => { const n = nameFor(AP.get(id)); let ok = false; try { const w = navigator.clipboard.writeText(n); go('https://kbland.kr/map'); await w; ok = true; } catch { /* 아래에서 안내 */ } say(ok ? '단지 이름을 복사했어요. KB부동산 검색창에 붙여 넣으세요' : `KB부동산에서 "${n}"을 검색해 주세요`); if (S.view === 'price') { S.back = true; drawScreen(); } },
   route: (id) => { const c = AP.get(id), n = (s) => encodeURIComponent(s.replace(/[,/]/g, ' ')); go(`https://map.kakao.com/link/by/traffic/${n(c.n)},${c.lat},${c.lng}/${n(P.work.n)},${P.work.lat},${P.work.lng}`); },
-  show: (id) => { const c = AP.get(id); goTo(c.lat, c.lng, 3, { area: c.area, sel: c.id }); if (K.on) openMap(); },
+  show: (id) => { const c = AP.get(id); goTo(c.lat, c.lng, 3, { area: c.area, sel: c.id }); },
   fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
   cmp: (id) => { if (P.cmp[id]) delete P.cmp[id]; else if (favs().filter((x) => P.cmp[x]).length >= 3) say('비교는 3곳까지 할 수 있어요'); else P.cmp[id] = 1; save(); drawScreen(); },
   chk: (j) => { const c = CHK.map((_, k) => !!(info(S.det).c || [])[k]); c[j] = !c[j]; setInfo(S.det, { c }); },
@@ -1089,7 +1117,7 @@ async function askAt(o) { await addAt(o); if (!S.ask || S.ask.n !== 1) return; S
 async function pickFound(o) {
   S.over = ''; drawOver();
   const at = await addAt(o);
-  K.map.setLevel(6); K.map.setCenter(new kakao.maps.LatLng(at.lat, at.lng)); idle();
+  moveTo(at.lat, at.lng, 6); idle();
 }
 /* 지도가 없을 때 장소를 고르면 가장 가까운 단지의 동네를 고른다 */
 async function goPlace(o) {
