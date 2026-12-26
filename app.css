@@ -94,7 +94,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .lb.small .sc{height:24px;min-width:32px;font-size:13px}
 .lb.dot .c{border-radius:50%;width:16px;height:16px;background:var(--navy);border:2px solid #fff}
 .lb.out .c{border:1.5px dashed #7A849B;border-radius:4px;background:var(--bg);box-shadow:none;color:var(--sub);font-size:12px;padding:1px 6px}
-.lb.sel .c{border:2px solid var(--navy)}
+.lb.sel{gap:0}.lb.sel .c{border:2px solid var(--navy)}
 .t3{background:var(--navy);color:#fff}.t2{background:var(--yel);color:var(--ink)}.t1{background:var(--grey);color:#fff}.t0{background:#E3E7EE;color:var(--ink)}
 .h1{background:#1F7A5C;color:#fff}.h2{background:var(--yel);color:var(--ink)}.h3{background:#B4472E;color:#fff}
 .lb.fade{opacity:.6}
