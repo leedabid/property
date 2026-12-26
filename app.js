@@ -7,17 +7,18 @@ const m = (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'km' : v + 'm');
 const LV = ['끔', '조금', '중요', '필수'];
 
 /* k: d 거리, w 직장, n 카카오 시설 개수, s 경사, q 큰길과의 거리. a=100점, z=0점, lim=필수 기준 시작값.
-   n 은 사용자가 거리(P.rad)와 개수(P.lim)를 정한다. lim 은 처음 보여 줄 개수로, 실제 개수를 재 보고 정한 값은 아니다. */
+   n 은 사용자가 거리(P.rad)와 개수(P.lim)를 정한다. lim 은 처음 보여 줄 개수로, 실제 개수를 재 보고 정한 값은 아니다.
+   카카오는 분류 하나에 45곳까지만 알려 줘서, 그보다 많은 곳은 '45곳 이상'으로만 안다. max 는 분류 수 x 45. */
 const D = {
   st: { t: '지하철·기차역', s: '역', g: 0, k: 'd', a: 300, z: 1500, lim: 700, step: 50, min: 200, max: 1500 },
   bu: { t: '버스정류장', s: '버스', g: 0, k: 'd', a: 100, z: 600, lim: 350, step: 50, min: 100, max: 600 },
   wk: { t: '직장 거리', s: '직장', g: 0, k: 'w', a: 3, z: 25, lim: 14, step: 1, min: 3, max: 25 },
   sc: { t: '초등학교', s: '초등학교', g: 1, k: 'd', a: 300, z: 1200, lim: 500, step: 50, min: 200, max: 1200 },
-  ac: { t: '학원', s: '학원', g: 1, k: 'n', lim: 40, min: 1, max: 999, src: ['AC5'] },
-  ho: { t: '병원·약국', s: '병원·약국', g: 2, k: 'n', lim: 30, min: 1, max: 999, src: ['HP8', 'PM9'] },
-  fo: { t: '음식점·카페', s: '음식점', g: 2, k: 'n', lim: 200, min: 1, max: 999, src: ['FD6', 'CE7'] },
-  ma: { t: '마트·편의점', s: '마트', g: 2, k: 'n', lim: 25, min: 1, max: 999, src: ['MT1', 'CS2'] },
-  le: { t: '문화시설·헬스장', s: '여가', g: 2, k: 'n', lim: 10, min: 1, max: 999, src: ['CT1', '?헬스장'] },
+  ac: { t: '학원', s: '학원', g: 1, k: 'n', lim: 30, min: 1, max: 45, src: ['AC5'] },
+  ho: { t: '병원·약국', s: '병원·약국', g: 2, k: 'n', lim: 30, min: 1, max: 90, src: ['HP8', 'PM9'] },
+  fo: { t: '음식점·카페', s: '음식점', g: 2, k: 'n', lim: 60, min: 1, max: 90, src: ['FD6', 'CE7'] },
+  ma: { t: '마트·편의점', s: '마트', g: 2, k: 'n', lim: 25, min: 1, max: 90, src: ['MT1', 'CS2'] },
+  le: { t: '문화시설·헬스장', s: '여가', g: 2, k: 'n', lim: 10, min: 1, max: 90, src: ['CT1', '?헬스장'] },
   sl: { t: '평지', s: '평지', g: 3, k: 's', a: 2, z: 10, lim: 3, step: 1, min: 1, max: 10 },
   pk: { t: '공원·산책', s: '공원', g: 3, k: 'd', a: 100, z: 1000, lim: 550, step: 50, min: 100, max: 1000 },
   qu: { t: '조용함', s: '조용함', g: 3, k: 'q', a: 300, z: 30, lim: 165, step: 15, min: 30, max: 300 },
@@ -181,11 +182,11 @@ const yrOf = (c) => parseInt(info(c.id).yr, 10) || c.yr || 0;
 const pyOf = (m2) => Math.round(m2 * 1.33 / 3.3058);
 const eok = (w) => +(w / 10000).toFixed(2) + '억';
 const inPy = (a) => P.fl.py.some((x) => a >= x[0] && a < x[1]);
-/* 면적 하나의 대표 가격: 가장 최근 거래에서 90일 안에 있는 최근 거래(최대 5건)의 가운데값.
+/* 면적 하나의 대표 가격: 가장 최근 거래에서 90일 안에 있는 최근 거래(최대 5건)의 가운데값. 가족끼리의 거래가 섞이는 직거래는 뺀다.
    2026-12 자료로 다음 거래를 맞혀 보니, 마지막 한 건만 쓸 때보다 15% 넘게 빗나간 비율이 6.9%에서 4.1%로 줄었다 */
 const dayN = (d) => Date.UTC(2000 + +d.slice(0, 2), +d.slice(2, 4) - 1, +d.slice(4)) / 864e5;
 function rep(t) {
-  const l = t.slice(2), v = l.filter((x) => dayN(l[0][0]) - dayN(x[0]) <= 90).map((x) => x[1]).sort((a, b) => a - b), h = v.length >> 1;
+  const all = t.slice(2), mid = all.filter((x) => !x[3]), l = mid.length ? mid : all, v = l.filter((x) => dayN(l[0][0]) - dayN(x[0]) <= 90).map((x) => x[1]).sort((a, b) => a - b), h = v.length >> 1;
   return { won: v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2, k: v.length, lo: v[0], hi: v[v.length - 1] };
 }
 /* 화면과 조건에 쓸 실거래: 고른 평수 → 고른 가격에 맞는 면적 중 거래가 가장 많은 것 */
@@ -202,6 +203,8 @@ function cost(c) {
   return p ? { won: p * 10000, per: a ? p * 10000 / a : 0 } : t ? { won: t.won, per: t.won / t.a } : { won: 0, per: 0 };
 }
 const CNT = new Map();               // '단지|항목|거리' -> 개수, -1 은 실패. 저장하지 않는다
+const CAP = 45, FULL = new Set();    // 카카오가 한 분류에서 알려 주는 최대 개수, 그 한도에 걸린 항목
+const cntT = (c, k) => { const v = CNT.get(cid(c, k)); return v ? v.toLocaleString() + '곳' + (FULL.has(cid(c, k)) ? ' 이상' : '') : '지도 자료에 없음 (0곳)'; };
 const cid = (c, k) => c.id + '|' + k + '|' + radOf(k);
 /* undefined: 아직, null: 못 받음 */
 function val(c, k) {
@@ -224,7 +227,7 @@ function ev(c, k) {
     case 'w': return `${P.work.n}까지 직선 ${v.toFixed(1)}km`;
     case 's': return `주변 경사 ${v}% (참고용)`;
     case 'q': return `${c.quK ? '지상 철길' : '큰길'}까지 단지 경계에서 직선 ${m(v)}`;
-    case 'n': return `직선 ${m(radOf(k))} 안 ${v ? v.toLocaleString() + '곳' : '지도 자료에 없음 (0곳)'} · 기준 ${limOf(k)}곳`;
+    case 'n': return `직선 ${m(radOf(k))} 안 ${cntT(c, k)} · 기준 ${limOf(k)}곳`;
   }
   if (k === 'st') return `${c.stN} 직선 ${m(v)}`;
   if (k === 'sc') return `${c.scN} 직선 ${m(v)}`;
@@ -317,7 +320,7 @@ function one(c, src, radius) {
 }
 async function next() {
   const x = q.shift(), id = x.id; run++; busy.add(id);
-  try { const v = await Promise.all(D[x.k].src.map((s) => one(x.c, s, x.r))); CNT.set(id, v.reduce((a, b) => a + b, 0)); bad = 0; }
+  try { const v = await Promise.all(D[x.k].src.map((s) => one(x.c, s, x.r))); CNT.set(id, v.reduce((a, b) => a + b, 0)); if (v.some((n) => n >= CAP)) FULL.add(id); bad = 0; }
   catch { CNT.set(id, -1); if (++bad >= 4) { q.forEach((y) => CNT.set(y.id, -1)); q = []; } }
   run--; busy.delete(id);
   soon(); if (q.length) next();
@@ -461,7 +464,9 @@ function put(key, lat, lng, cls, html, aria, z, act, arg) {
   if (o && (o.lat !== lat || o.lng !== lng)) { o.ov.setMap(null); LAB.delete(key); o = null; }
   if (!o) {
     const el = document.createElement('button'); el.type = 'button'; el.dataset.act = act; el.dataset.v = arg;
-    o = { el, h: '', lat, lng, ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: el, xAnchor: .5, yAnchor: act === 'lab' ? 1 : .5, clickable: true, zIndex: z }) };
+    /* 카카오는 이름표를 올릴 때의 크기로 자리를 잡아서, 누른 뒤 커지면 옆으로 밀린다. 크기가 0인 상자에 담고 가운데 맞춤은 CSS 로 한다 */
+    const box = document.createElement('div'); box.className = 'at' + (act === 'lab' ? ' up' : ''); box.append(el);
+    o = { el, h: '', lat, lng, ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: box, xAnchor: 0, yAnchor: 0, clickable: true, zIndex: z }) };
     o.ov.setMap(K.map); LAB.set(key, o);
   }
   if (o.h !== html) { o.el.innerHTML = o.h = html; }
@@ -656,7 +661,7 @@ const condT = (n) => (n ? `다음: 지도에서 보기 (${n}개 고름)` : '조�
 /* 정한 거리 안의 실제 개수를 이미 세어 봤으면, 개수를 정할 때 참고하게 가운데 값을 보여 준다 */
 function usual(k) {
   const l = pool().map((c) => CNT.get(cid(c, k))).filter((v) => v >= 0).sort((a, b) => a - b);
-  return l.length < 3 ? '' : `${picks().length ? '관심지역' : '보던 동네'} 단지 ${l.length}곳을 세어 보니 가운데 값이 ${l[l.length >> 1].toLocaleString()}곳이에요.`;
+  return l.length < 3 ? '' : `${picks().length ? '관심지역' : '보던 동네'} 단지 ${l.length}곳을 세어 보니 가운데 값이 ${l[l.length >> 1].toLocaleString()}곳${l[l.length >> 1] >= D[k].max ? ' 이상' : ''}이에요.`;
 }
 const vCnt = (k, lv) => `<div class="lim"><b data-lt="${k}">${limT(k)}</b><input type="range" data-in="rad" data-k="${k}" min="${RAD.min}" max="${RAD.max}" step="${RAD.step}" value="${radOf(k)}" aria-label="${D[k].t} 개수를 셀 거리"><div class="row between sub"><span>${m(RAD.min)}</span><span>${m(RAD.max)}</span></div><label class="row cnt"><input inputmode="numeric" data-in="cnt" data-k="${k}" value="${limOf(k)}" aria-label="${D[k].t} 개수">곳 이상</label><span class="sub">${lv === 3 ? '이보다 적은 단지는 추천에서 빠져요.' : '이만큼 있으면 80점이고, 더 많을수록 100점에 가까워져요.'} <span data-us="${k}">${usual(k)}</span></span></div>`;
 /* 빠른 시작: 자주 함께 고를 만한 조건 묶음. 탈락시키는 필수는 넣지 않는다. 묶음은 우리가 정한 것이다 */
@@ -826,7 +831,7 @@ function vDeals(tr) {
   const l = tr.slice().sort((a, b) => a[0] - b[0]);
   const row = (t) => {
     const r = rep(t), note = r.k > 1 ? `최근 ${r.k}건의 가운데값` : t[1] > 1 ? '최근 석 달 1건' : '1년 동안 1건뿐이라 참고만 해 주세요';
-    return `<div class="fact"><span><b>전용 ${t[0]}㎡</b><br><span class="sub">약 ${pyOf(t[0])}평 · 1년 ${t[1]}건</span></span><span><b>${eok(r.won)}</b><br><span class="sub">${note}</span>${t.slice(2, 2 + Math.max(3, r.k)).map((x) => `<br><span class="sub" style="white-space:nowrap">${eok(x[1])} · ${x[0].replace(/(..)(..)(..)/, '$1.$2.$3')} · ${x[2]}층</span>`).join('')}</span></div>`;
+    return `<div class="fact"><span><b>전용 ${t[0]}㎡</b><br><span class="sub">약 ${pyOf(t[0])}평 · 1년 ${t[1]}건</span></span><span><b>${eok(r.won)}</b><br><span class="sub">${note}</span>${t.slice(2, 2 + Math.max(3, r.k)).map((x) => `<br><span class="sub" style="white-space:nowrap">${eok(x[1])} · ${x[0].replace(/(..)(..)(..)/, '$1.$2.$3')} · ${x[2]}층${x[3] ? ' · 직거래' : ''}</span>`).join('')}</span></div>`;
   };
   return `<div class="col" style="gap:0"><h2>최근 실거래가</h2>${l.map(row).join('')}<span class="sub" style="padding-top:8px">국토교통부 실거래가, ${esc(TX.at)}에 받음. 추천과 가격 조건은 가운데값으로 계산해요. 계약 후 30일 안에 신고하므로 최근 계약은 늦게 나올 수 있어요.</span></div>`;
 }
@@ -946,7 +951,7 @@ document.addEventListener('input', (e) => {
   else if (k === 'price') { P.fl.price = parseFloat(dec(t)) || 0; save(); document.querySelectorAll('[data-act=fl][data-k=price]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.v === P.fl.price)); condBtn(); }
   else if (k === 'lim') { P.lim[t.dataset.k] = +t.value; S.top = null; save(); $(`[data-lt=${t.dataset.k}]`).textContent = limT(t.dataset.k); }
   else if (k === 'rad') { const x = t.dataset.k; P.rad[x] = +t.value; S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); $(`[data-us=${x}]`).textContent = usual(x); }
-  else if (k === 'cnt') { const x = t.dataset.k, v = t.value.replace(/\D/g, '').slice(0, 3); if (v !== t.value) t.value = v; if (+v) { P.lim[x] = +v; S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); } }
+  else if (k === 'cnt') { const x = t.dataset.k, v = t.value.replace(/\D/g, '').slice(0, 3); if (v !== t.value) t.value = v; if (+v > D[x].max) say(`카카오는 종류마다 ${CAP}곳까지만 알려 줘서 ${D[x].max}곳까지 정할 수 있어요`); if (+v) { P.lim[x] = Math.min(D[x].max, +v); S.top = null; save(); $(`[data-lt=${x}]`).textContent = limT(x); } }
   else if (k === 'pyL' || k === 'pyH') {
     const L = $('[data-in=pyL]'), H = $('[data-in=pyH]'); if (+L.value > +H.value) t.value = (k === 'pyL' ? H : L).value;
     P.fl.py = pyNorm([[+L.value, +H.value >= PYM ? INF : +H.value + 1]]); S.top = null; save(); L.style.zIndex = +L.value > PYM / 2 ? 3 : '';

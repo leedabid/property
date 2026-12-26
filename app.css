@@ -83,7 +83,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 #panel{flex:none;height:126px;padding:8px 14px;background:#fff;border-top:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden}
 #panel b.t{font-size:16px;line-height:1.35;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #panel .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lb{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:40px;min-height:40px;padding:0;border:0;background:none;white-space:nowrap}
+.at{position:relative;width:0;height:0}.at>button{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}.at.up>button{transform:translate(-50%,-100%)}
+.lb{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:40px;min-height:40px;padding:0;border:0;background:none;white-space:nowrap}
 .lb .c{display:flex;align-items:stretch;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 2px 6px rgba(20,32,58,.22)}
 .lb .sc{display:grid;place-items:center;min-width:30px;padding:0 4px;font-size:16px;font-weight:700}
 .lb .x{display:flex;flex-direction:column;align-items:flex-start;padding:3px 8px 4px 7px;line-height:1.3;font-size:11px;color:var(--sub)}
