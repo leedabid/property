@@ -89,6 +89,14 @@ def flow(types):
         o[a] = [len(p), med(p), len(q), med(q), [[k, med(v), len(v)] for k, v in sorted(by.items())]]
     return o
 
+def recent(t):
+    """최근 거래 KEEP 건. 직거래가 섞이면 대표 가격을 낼 중개거래도 KEEP 건이 남게 더 담는다"""
+    t = sorted(t, key=lambda x: x[0], reverse=True); mid = 0; out = []
+    for i, x in enumerate(t):
+        if i < KEEP or mid < KEEP and len(x) < 4: out.append(x)
+        mid += len(x) < 4
+    return out
+
 def write(d, old, want):
     """앱이 읽는 p/<구>.json(최근 거래)과 h/<구>.json(1년 흐름)을 쓴다"""
     global NOW
@@ -100,7 +108,7 @@ def write(d, old, want):
     for gu, l in out.items():
         o = {}
         for i, types in l.items():                                   # 단지 → [[전용㎡, 1년 거래 수, [계약일, 만원, 층, 직거래면 1]...]...] 거래 많은 면적부터
-            o[i] = [[a, len(t), *sorted(t, key=lambda x: x[0], reverse=True)[:KEEP]] for a, t in sorted(types.items(), key=lambda x: -len(x[1]))]
+            o[i] = [[a, len(t), *recent(t)] for a, t in sorted(types.items(), key=lambda x: -len(x[1]))]
             last = max([last] + [t[2][0] for t in o[i]]); direct += sum(len(x) > 3 for t in types.values() for x in t)
         n += len(o); json.dump(o, open(f'{d}/p/{gu}.json', 'w'), separators=(',', ':'))
         json.dump({i: f for i, t in l.items() if (f := flow(t))}, open(f'{d}/h/{gu}.json', 'w'), separators=(',', ':'))
