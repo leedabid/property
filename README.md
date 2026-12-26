@@ -11,7 +11,7 @@
 - `index.html`, `app.js`, `app.css`, `sw.js`: 앱
 - `data/index.json`: 시·군·구와 동 목록, `data/search.json`: 검색용, `data/<코드>.json`: 시·군·구별 단지, `data/<코드>.b.json`: 동 경계
 - `tools/match_more.py`: 한국부동산원 자료에 못 붙인 단지를 이웃 단지의 법정동으로 한 번 더 찾음. `--write` 없이 돌리면 정확도만 잼
-- `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. `match_more.py` 다음에 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
+- `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
 - `tools/`: 자료를 다시 만드는 스크립트
 
 ## 자료 다시 만들기
@@ -31,6 +31,7 @@
 - 단지, 역, 학교, 버스정류장, 공원, 도로, 행정구역: © OpenStreetMap 기여자, Overture Maps Foundation. `data/` 폴더의 자료는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다.
 - 일부 학교와 단지 이름, 지번 위치를 찾는 데 쓴 주소: Overture Places (CDLA Permissive 2.0)
 - 세대수, 준공연도: [한국부동산원 공동주택 단지 식별정보](https://www.data.go.kr/data/15106861/fileData.do) (2026-08-31 기준, 이용허락범위 제한 없음). 주소·이름·길 이름·주변 장소의 주소로 연결했고, 확실하지 않은 단지는 비워 둡니다.
+- 일부 단지의 세대수, 준공연도: [국토교통부 공동주택 단지 기본 정보(K-apt)](https://www.data.go.kr/data/15073271/fileData.do) (2026-12-25 기준, 이용허락범위 제한 없음). 한국부동산원 자료로 못 찾은 단지에만 씁니다.
 - 경사(단지 안과 50m 둘레 길의 평균, `tools/slope.py`): Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 실거래가: [국토교통부 아파트 매매 실거래가 상세 자료](https://www.data.go.kr/data/15126468/openapi.do). 해제된 계약은 뺍니다.
 - 지도와 시설 개수: 카카오맵 API

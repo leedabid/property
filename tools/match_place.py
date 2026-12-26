@@ -1,11 +1,12 @@
 """match_more.py 로도 못 붙인 단지를, 주변 가게의 주소로 알아낸 지번·도로명 위치로 찾는다.
 
-사용: python tools/match_place.py <한국부동산원 CSV> <prices 브랜치 폴더> <place.parquet> [--write]
+사용: python tools/match_place.py <한국부동산원 CSV> <prices 브랜치 폴더> <place.parquet> [K-apt 단지 기본정보.xlsx] [--write]
      place.parquet: python tools/fetch.py places place place geometry,addresses
 
 한국부동산원 자료에는 좌표가 없다. 그래서 장소 자료(가게 등)의 주소와 좌표로 '이 지번은 여기쯤'이라는 표를 만들고,
 위치, 이름, 동 수가 함께 맞는 등록이 하나일 때만 붙인다. 테라스하우스처럼 연립·다세대로 등록된 곳도 본다.
 건설사별로 나뉘어 등록된 단지는 동 수의 합이 지도와 같을 때만 세대수를 더한다.
+K-apt 파일(https://www.data.go.kr/data/15073271/fileData.do, 매주 금요일 갱신)을 주면, 한국부동산원 자료로 못 찾은 곳만 그 자료로 한 번 더 찾는다.
 --write 가 없으면 이미 붙인 단지 셋 중 하나로 정확도만 재 본다(자기 위치는 쓰지 않는다).
 """
 import sys, os, re, csv, json, math, collections, statistics, multiprocessing
@@ -68,7 +69,7 @@ def clash(a, c):
 
 # ---------- 등록 자료와 지도 단지 ----------
 def load(path, prices):
-    cand, apt = match_more.load(path, prices); extra = collections.defaultdict(set); addr = {}
+    cand, apt = match_more.load(path, prices); extra = collections.defaultdict(set); addr = {}; where = {}
     b = open(path, 'rb').read()
     try: t = b.decode('utf-8-sig')
     except UnicodeDecodeError: t = b.decode('cp949')
@@ -78,15 +79,39 @@ def load(path, prices):
         n = lambda k: int(re.sub(r'\D', '', r[k]) or 0)
         hh, bd, y = n('세대수'), n('동수'), int((re.sub(r'\D', '', r['사용승인일']) + '0000')[:4]); y = y if 1950 < y < 2100 else 0
         k = f"{r['필지고유번호'][:4]}|{' '.join(w[2:-1])}|{w[-1]}"; ns = {r[c] for c in ('단지명_공시가격', '단지명_건축물대장', '단지명_도로명주소')}
-        m = re.match(r'(.*[로길])\s*(\d+(?:-\d+)?)', r['도로명주소']); addr[k, hh, y] = (squash(m[1]), m[2]) if m else None
+        where[k] = w[1]; m = re.match(r'(.*[로길])\s*(\d+(?:-\d+)?)', r['도로명주소']); addr[k, hh, y] = (squash(m[1]), m[2]) if m else None
         if r['단지종류'] == '1': extra[k, hh] |= alias(ns)
         elif hh and (r['단지종류'] == '2' or bd > 1) and (al := names(*ns) | alias(ns)): cand.append(dict(keys=[k], names=al, bd=bd, hh=hh, yr=y, n=1, row=True))
     for c in cand:
         k = c['keys'][0]
         if c['n'] == 1: c['names'] = c['names'] | extra.get((k, c['hh']), set())
-        c['apt'] = 'row' not in c; c['names'] = fix(c['names']); c['road'] = addr.get((k, c['hh'], c['yr'])); c['dong'] = stem(re.sub(r'\d', '', k.split('|')[1].split()[-1]))
+        c['apt'] = 'row' not in c; c['names'] = fix(c['names']); c['road'] = addr.get((k, c['hh'], c['yr'])); c['dong'] = stem(re.sub(r'\d', '', k.split('|')[1].split()[-1])); c['gu'] = where.get(k, '')
     for a in apt: a['names'] = fix((names(a['n']) or {norm(a['n'])}) | alias([a['n']])); a['p'] = (a['la'], a['ln']); a['d'] = stem(a['dong'])
     return cand, apt
+
+def load_kapt(path, cand, apt):
+    """공동주택관리정보시스템의 단지 기본정보. 새 아파트와 임대 단지가 더 들어 있다. 이미 붙인 단지의 지번에 있는 것은 뺀다"""
+    import openpyxl, warnings
+    warnings.simplefilter('ignore'); code = {}
+    for c in cand:
+        k = c['keys'][0].split('|'); code[c['gu'], k[1]] = k[0]
+    s = openpyxl.load_workbook(path, read_only=True).worksheets[0]; s.reset_dimensions(); it = s.iter_rows(values_only=True); next(it); head = list(next(it)); out = []
+    for r in it:
+        r = dict(zip(head, r))
+        if r['시도'] not in ('서울특별시', '경기도'): continue
+        hh, name = int(float(r['세대수'] or 0)), str(r['단지명'] or ''); um = ' '.join(filter(None, (r['읍면'], r['동리']))); y = int((str(r['사용승인일'] or '') + '0000')[:4])
+        lots = re.findall(re.escape(um) + r' (산?\d+(?:-\d+)?)', r['법정동주소'] or ''); m = re.search(r'(\S*[로길])\s*(\d+(?:-\d+)?)', r['도로명주소'] or '')
+        if not hh or not lots or (r['시군구'], um) not in code: continue
+        out.append(dict(keys=list(dict.fromkeys(f"{code[r['시군구'], um]}|{um}|{n}" for n in lots)), names=fix((names(name) or {norm(name)}) | alias([name])), bd=int(float(r['동수'] or 0)), hh=hh, yr=y if 1950 < y < 2100 else 0,
+                        n=1, apt=True, kapt=True, road=(m[1], m[2]) if m else None, dong=stem(re.sub(r'\d', '', um.split()[-1]))))
+    return out
+def unused(kapt, apt, new):
+    """K-apt 단지 가운데 이미 붙인 단지와 같은 지번이고, 그 지번에 하나뿐이거나 이름·세대수가 같은 것을 뺀다"""
+    lot = collections.Counter(k for c in kapt for k in c['keys']); use = collections.defaultdict(list)
+    for a in apt:
+        hh, keys = new.get(id(a), (a['hh'], a['keys']))
+        for k in keys if hh else (): use[k].append((a, hh))
+    return {id(c) for c in kapt if any(lot[k] == 1 or hh == c['hh'] or like(a['names'], c['names']) > 1 for k in c['keys'] for a, hh in use.get(k, ()))}
 
 # ---------- 주소 → 위치 ----------
 INI = 'g kk n d tt r m b pp s ss _ j jj ch k t p h'.replace('_', '-').split(); INI[11] = ''
@@ -140,8 +165,8 @@ def number(s):
 
 class Finder:
     def __init__(self, cand, apt, parquet):
-        ix = json.load(open(f'{DATA}/index.json')); self.box = {g['c']: g['b'] for g in ix['gu']}; self.apt = apt; self.taken = set(); self.memo = {}; self.seen = {}; self.grid = {}
-        self.at = {k: list(v) for k, v in addresses(parquet, cand).items()}; road = {(c['keys'][0], c['hh'], c['yr']): c['road'] for c in cand if c['n'] == 1}
+        ix = json.load(open(f'{DATA}/index.json')); self.box = {g['c']: g['b'] for g in ix['gu']}; self.apt = apt; self.taken = set(); self.skip = None; self.memo = {}; self.seen = {}; self.grid = {}
+        self.at = {k: list(v) for k, v in addresses(parquet, cand).items()}; road = {(c['keys'][0], c['hh'], c['yr']): c['road'] for c in cand if c['n'] == 1 and 'kapt' not in c}
         self.codes, self.own, self.by = (collections.defaultdict(x) for x in (set, set, list)); self.roads = collections.defaultdict(set)
         for a in apt:                                               # 이미 붙인 단지도 주소의 위치를 알려 준다
             for k in a['keys']: self.codes[a['gu']].add(k[:4]); self.own[k].add(a['id'])
@@ -181,14 +206,16 @@ class Finder:
         if a['gu'] not in self.grid: self.prepare(a['gu'])
         cell, none = self.grid[a['gu']]; out = []
         for c in cell.get((int(a['la'] / .008), int(a['ln'] / .01)), []) + none:
-            if (c['keys'][0], c['hh']) in taken: continue
+            if self.skip is None and ('kapt' in c or (c['keys'][0], c['hh']) in taken) or self.skip is not None and ('kapt' not in c or id(c) in self.skip): continue
             l = self.memo[id(c), a['gu']]
             if me in self.own.get(c['keys'][0], ()) or me and (c['road'] or [0])[0] in self.roads.get(me, ()): l = self.locate(c, a['gu'], me)
             o = dict(c=c, d=None, e=0, n=0, far=0, q=a['bd'] / c['bd'] if a['bd'] and c['bd'] else 0)
             if l:
                 ds = [(dist(a['p'], p), e, n) for p, e, n in l]; o['d'], o['e'], o['n'] = min(ds, key=lambda x: x[0] + x[1])
-                if o['d'] > o['e'] * 1.3 + 350: continue
-                o['far'] = max((d for d, e, n in ds if not e and n > 1), default=0)      # 지번과 도로명이 서로 먼 곳을 가리키면 믿지 않는다
+                if o['d'] > o['e'] * 1.3 + 350:                     # 새 아파트는 옛 주소 때문에 위치가 어긋나기도 한다. 긴 이름과 동 수가 같으면 이름만으로 본다
+                    if o['d'] > 1500 or not c['apt'] or a['bd'] != c['bd'] or a['bd'] < 2 or not any(len(k[0]) >= 6 for k in {key(n) for n in a['names']} & {key(n) for n in c['names']}): continue
+                    o['d'] = None; l = []
+                o['far'] = max((d for d, e, n in ds if not e and n > 1), default=0) if l else 0      # 지번과 도로명이 서로 먼 곳을 가리키면 믿지 않는다
             elif not (c['apt'] and c['n'] == 1 and a['bd'] >= 5 and a['bd'] == c['bd']) and not {key(x)[0][-2:] for x in a['names']} & {key(x)[0][-2:] for x in c['names']}: continue
             dongs = a['d'], c['dong']; x, y = variants(a['names'], dongs), variants(c['names'], dongs); same = {key(n) for n in x} & {key(n) for n in y}
             o['s'] = 3 if same else like(x, y); o['len'] = max((len(k[0]) for k in same), default=0); o['nth'] = '차' in a['n'] and any(k[1] for k in same) and not any(n.endswith('동') for n in c['names'])
@@ -200,19 +227,19 @@ class Finder:
         """붙일 만한 근거의 종류. 작을수록 확실하고, 0 이면 붙이지 않는다"""
         c, s, d, e, q, w = o['c'], o['s'], o['d'], o['e'], o['q'], o['piece']; r = abs(math.log(q)) if q else None; exact = e == 0; bd = a['bd']
         if o['far'] > 600: return 0
-        round_ = re.search(r'(\d+)차', a['n']); other = round_ and not any(round_[1] in re.findall(r'\d+', n) for n in c['names'])      # 지도에는 2차인데 자료에는 차수가 없다
+        round_ = re.search(r'([2-9]|\d\d)차', a['n']); other = round_ and not any(round_[1] in re.findall(r'\d+', n) for n in c['names'])      # 지도에는 2차인데 자료에는 차수가 없다
         if s == 3:
             if d is None and o['nth'] and o['len'] >= 6: return 6          # '서초10차 상지리츠빌' 처럼 차수까지 같은 긴 이름은 동 수가 달라도 같은 곳
             if d is None: return 6 if bd >= 2 and o['len'] >= 5 and r is not None and r < (.35 if o['len'] >= 7 else .12) or o['len'] >= 6 and r is None else 0
             if (r is None or r < .5) and d < 350 + e and (bd != 1 or o['len'] >= 5 or d < 160): return 1
-            return 2 if o['len'] >= 4 and exact and d < 100 else 0
-        if d is None: return 9 if w >= 6 and not other and not clash(a, c) else 0
+            return 2 if o['len'] >= 4 and exact and d < 100 and (not q or q >= .6 or o['len'] >= 6) else 0
+        if d is None: return 9 if w >= (4 if len(brands(a['names']) & brands(c['names'])) > 1 else 6) and not other and not clash(a, c) else 0
         if s == 2 and r is not None and r < .35 and d < (150 if exact else 200) and (bd >= 3 and w >= 2 or exact and d < 80 and r == 0 and w >= 3): return 3
-        if clash(a, c): return 0
+        if other or clash(a, c): return 0
         if s == 1 and r is not None and r < .12 and bd >= 3 and exact and d < 120: return 4
         if w >= 3 and r is not None and r < .12 and bd >= 2 and exact and d < 100: return 5
         if s == 2 and r is None and exact and d < 70: return 7
-        if w >= 4 and r == 0 and bd >= 3 and d < e + 150 and not other: return 8
+        if w >= 4 and r == 0 and bd >= 3 and d < e + 150: return 8
         return 5 if r == 0 and bd >= 4 and exact and d < 60 and (w >= 2 or c['apt']) else 0
 
     def split(self, a, P):
@@ -229,6 +256,7 @@ class Finder:
     def total(self, l): return dict(l[0], keys=sorted({c['keys'][0] for c in l}), hh=sum(c['hh'] for c in l), bd=sum(c['bd'] for c in l), parts=l)
 
     def find(self, a, taken, me=None):
+        if re.search(r'\d동$', a['n']): return None                  # 지도에 단지의 한 동만 따로 그려진 곳
         P = self.options(a, taken, me)
         if c := self.split(a, P): return c
         g = [(self.grade(a, o), o) for o in P]; top = min((x for x, _ in g if x), default=0)
@@ -266,14 +294,18 @@ def spread(pool, l, test, taken):
     for i in l: by[F.apt[i]['gu']].append(i)
     return [x for r in pool.imap_unordered(work, [(g, test, taken, ids) for g, ids in sorted(by.items(), key=lambda x: -len(x[1]))]) for x in r]
 
-def main(csv_, prices, parquet, write):
+def main(csv_, prices, parquet, kapt, write):
     global F
-    cand, apt = load(csv_, prices); f = F = Finder(cand, apt, parquet); pool = multiprocessing.get_context('fork').Pool()
+    cand, apt = load(csv_, prices); kapt = load_kapt(kapt, cand, apt) if kapt else []; f = F = Finder(cand + kapt, apt, parquet); pool = multiprocessing.get_context('fork').Pool()
     if not write:
         l = [i for i, a in enumerate(apt) if a['keys'] and a['hh']][::3]; hit = good = 0; bad = []
         for i, c in spread(pool, l, True, f.taken):
             a = apt[i]; hit += 1; ok = c['hh'] == a['hh']; good += ok; ok or bad.append((a['n'], a['bd'], a['hh'], a['keys'], '→', sorted(c['names'])[:2], c['bd'], c['hh'], c['keys']))
         print(f'이미 붙인 {len(l)}곳 가운데 {hit}곳을 다시 찾았고 {good}곳이 같음 ({good / hit:.1%})'); print(*bad, sep='\n')
+        if kapt:
+            f.skip = set(); pool2 = multiprocessing.get_context('fork').Pool(); got = [(apt[i], c) for i, c in spread(pool2, l, True, set())]; f.skip = None
+            bad = [(a, c) for a, c in got if abs(a['hh'] - c['hh']) > max(3, a['hh'] * .03)]
+            print(f'K-apt 자료로는 {len(got)}곳을 찾았고 {len(got) - len(bad)}곳의 세대수가 3% 안에서 같음 ({1 - len(bad) / len(got):.1%})'); print(*((a['n'], a['bd'], a['hh'], a['keys'], 'K-apt', sorted(c['names'])[:2], c['bd'], c['hh'], c['keys'][:2]) for a, c in bad), sep='\n')
     fixed = list(halves(cand, apt)); print(f'나뉜 등록의 한쪽만 들어간 단지 {len(fixed)}곳'); print(*((a['n'], a['bd'], a['hh'], '→', hh, l) for a, hh, l in fixed), sep='\n')
     new, taken = {}, set(f.taken)
     for _ in range(3):                                              # 찾은 것을 빼면 남은 후보가 하나로 줄어드는 곳이 있다
@@ -287,8 +319,20 @@ def main(csv_, prices, parquet, write):
             if len(x) == 1 and all(len(got[p]) == 1 for p in parts(x[0][1])): new[id(x[0][0])] = x[0]
         taken |= {p for _, c in new.values() for p in parts(c)}
         if len(new) == n: break
+    if kapt:
+        f.skip = unused(kapt, apt, {i: (c['hh'], c['keys']) for i, (_, c) in new.items()}); by = collections.defaultdict(list); got = collections.defaultdict(list)
+        for c in kapt:
+            for k in c['keys']: by[k].append(c)
+        for a in apt:                                               # 지번은 아는데 세대수만 없던 새 아파트
+            keys = new[id(a)][1]['keys'] if id(a) in new else a['keys']; l = {id(c): c for k in keys for c in by.get(k, ())}
+            if not a['hh'] and keys and not (id(a) in new and new[id(a)][1]['hh']) and len(l) == 1 and (not a['bd'] or .6 <= a['bd'] / max(1, next(iter(l.values()))['bd']) <= 1.7) and like(a['names'], (c := next(iter(l.values())))['names']): got[id(c)].append((a, dict(c, keys=keys)))
+        done = {id(a) for l in got.values() for a, _ in l}; pool = multiprocessing.get_context('fork').Pool()
+        for i, c in spread(pool, [i for i, a in enumerate(apt) if not a['hh'] and not (id(a) in new and new[id(a)][1]['hh']) and id(a) not in done], False, set()): got[c['keys'][0], c['hh']].append((apt[i], c))
+        for l in got.values():
+            if len(l) == 1:                                         # 실거래로 알아낸 지번이 있으면 함께 남긴다
+                a, c = l[0]; old = new[id(a)][1]['keys'] if id(a) in new else a['keys']; new[id(a)] = a, dict(c, keys=list(dict.fromkeys([*old, *c['keys']])))
     print(f"세대수가 빈 단지 {sum(not a['hh'] for a in apt)}곳 가운데 {len(new)}곳을 찾음 (세대수 있음 {sum(c['hh'] > 0 for _, c in new.values())}곳)")
-    for a, c in new.values(): print(a['gu'], a['dong'], a['n'], a['bd'], '→', sorted(c['names'])[:2], c['bd'], c['hh'], c['yr'], c['keys'], sep='\t')
+    for a, c in new.values(): print(a['gu'], a['dong'], a['n'], a['bd'], 'K-apt' if 'kapt' in c else '→', sorted(c['names'])[:2], c['bd'], c['hh'], c['yr'], c['keys'], sep='\t')
     if not write: return
     link = json.load(open(f'{DATA}/link.json')); put = {(a['gu'], a['id']): (c['hh'], c['yr'], c['keys']) for a, c in new.values()} | {(a['gu'], a['id']): (hh, a['yr'], a['keys']) for a, hh, _ in fixed}
     for gu in {g for g, _ in put}:
@@ -298,4 +342,4 @@ def main(csv_, prices, parquet, write):
         json.dump(j, open(f'{DATA}/{gu}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump(link, open(f'{DATA}/link.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 
-if __name__ == '__main__': main(*sys.argv[1:4], '--write' in sys.argv)
+if __name__ == '__main__': main(*sys.argv[1:4], next((x for x in sys.argv[4:] if x.endswith('.xlsx')), None), '--write' in sys.argv)
