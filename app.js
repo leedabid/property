@@ -147,17 +147,19 @@ function loadTr(i) {
   trBusy.add(i);
   const put = (j, su) => { for (const id in su) SU.set(id, su[id]); for (const id in j) TR.set(id, j[id]); };
   const p = (async () => {
-    let done = false;
-    const old = async () => { if (OLD.has(i)) return; const k = await keptTr(i); if (done || !k || OLD.has(i)) return; put(k.tr, k.su); if (!TX) TX = { ...k.tx, kept: true }; OLD.set(i, k.tx.at); trDraw(); };
+    let done = false, was = {};
+    const old = async () => { if (OLD.has(i)) return; const k = await keptTr(i); if (done || !k || OLD.has(i)) return; was = k; put(k.tr, k.su); if (!TX) TX = { ...k.tx, kept: true }; OLD.set(i, k.tx.at); trDraw(); };
     const late = setTimeout(old, KEEP);
     try {
       const area = getJSON(AREAS + IX.gu[i].c + '.json').catch(() => null);
       if (!TX || TX.kept) TX = await getJSON(PRICES + 'index.json');
       const tx = TX, j = await getJSON(PRICES + IX.gu[i].c + '.json');
       const su = await Promise.race([area, new Promise((ok) => setTimeout(ok, KEEP, null))]);   // 공급면적이 늦으면 가격부터 보여 주고 나중에 채운다
-      done = true; OLD.delete(i); put(j, su);
+      done = true; if (!was.tr && OLD.has(i)) was = await keptTr(i) || {};
+      OLD.delete(i); for (const id in was.tr) TR.delete(id); if (su) for (const id in was.su) SU.delete(id);   // 해제되거나 오래돼 새 자료에서 빠진 거래를 남기지 않는다
+      put(j, su);
       const keep = (x) => keepTr(i, { tx, tr: j, su: x || Object.fromEntries((GU.get(i) || []).filter((c) => SU.has(c.id)).map((c) => [c.id, SU.get(c.id)])) });
-      if (su) keep(su); else area.then((x) => { if (x) { put(null, x); trDraw(); } keep(x); });
+      if (su) keep(su); else area.then((x) => { if (x) { for (const id in was.su) SU.delete(id); put(null, x); trDraw(); } keep(x); });
     } catch { await old(); trGu.delete(i); }
     clearTimeout(late); trBusy.delete(i); trDraw();
   })();

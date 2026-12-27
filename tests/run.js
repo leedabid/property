@@ -40,7 +40,9 @@ const T = {
     off = 1; await late(); assert.match(await text(p), /새로 받지 못해 20\d\d\.\d\d\.\d\d에 받아 둔/); assert.deepEqual(await p.evaluate(() => [ranking().ok.filter(fits).length, SU.size]), n);
     await tab(p, 'rank'); await p.click('.card'); await p.click('.sheet .tabs [data-v="1"]'); await p.waitForTimeout(200); assert.match(await text(p, '#over'), /받아 둔 실거래가를 보여/);
     off = 2; await late(); assert.match(await text(p), /받아 둔 실거래가/);                                          // 응답이 멈춘 연결: 20초를 기다리지 않는다
-    off = 1; await p.reload(); await p.waitForFunction(() => OLD.size === 2 && !trBusy.size); off = 0; await p.click('[data-act=retr]'); await p.waitForFunction(() => !OLD.size && !trBusy.size); await p.waitForTimeout(150);
+    off = 1; await p.reload(); await p.waitForFunction(() => OLD.size === 2 && !trBusy.size); off = 0;
+    await p.evaluate(async () => { const k = await keptTr(11), id = Object.keys(k.tr)[0]; k.tr.gone = k.tr[id]; k.su.gone = { 84: [1, 1] }; await keepTr(11, k); }); off = 1; await p.reload(); await p.waitForFunction(() => OLD.size === 2 && !trBusy.size && TR.has('gone')); off = 0;   // 새 자료에서 빠진 단지
+    await p.click('[data-act=retr]'); await p.waitForFunction(() => !OLD.size && !trBusy.size); assert.deepEqual(await p.evaluate(() => [TR.has('gone'), SU.has('gone')]), [false, false]); await p.waitForTimeout(150);
     assert.doesNotMatch(await text(p), /받아 둔 실거래가/); assert.equal(await p.evaluate(() => !!TX.kept), false); return p;
   },
   async '연결이 돌아오면 실거래가를 스스로 다시 받는다'(o) {
