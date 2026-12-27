@@ -99,6 +99,7 @@ def main(src, d):
         """더 찾을 전용면적이 있고 볼 쪽이 남았는지"""
         g = got.get('|'.join(k)); 
         if not g: return True
+        if not g['a'] and g['odd'] >= 20: return False               # 대장에 주거공용이 따로 안 적힌 단지
         return g['n'] < min(PAGES, -(-g['t'] // 100)) and any(sum(g['a'].get(str(a), {}).values()) < SEEN for a in want[k])
     def one(k):
         while lack(k) and not stop and time.monotonic() - t0 < LIMIT:
@@ -123,7 +124,7 @@ def main(src, d):
         g = got.get('|'.join(k)); tot += sum(w.values())
         if not g: continue
         for a, n in w.items():
-            s = [float(x) for x in g['a'].get(str(a), {})]
+            x = g['a'].get(str(a), {}); top = float(max(x, key=x.get, default=0)); s = [float(v) for v, c in x.items() if c >= .05 * sum(x.values()) or abs(float(v) - top) <= .03 * top]   # 드물고 동떨어진 값은 잘못 적힌 세대로 본다
             if not s: continue
             ok += n
             for gu, i in at[f'{k[0][:4]}|{k[1]}|{k[2]}']:

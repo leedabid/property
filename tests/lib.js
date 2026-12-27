@@ -16,6 +16,7 @@ async function start() {
     const page = await ctx.newPage(); page.errors = [];
     page.on('pageerror', (e) => page.errors.push(e.message));
     await page.route(PRICE + '**', async (r) => { if (o.net && await o.net(r)) return; try { await r.fulfill({ body: price(r.request().url().slice(PRICE.length)), contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }); } catch { await r.abort().catch(() => {}); } });
+    await page.route(PRICE.replace('prices/', 'areas/') + '**', async (r) => { const f = r.request().url().split('/areas/')[1]; try { await r.fulfill({ body: o.areas ? JSON.stringify(o.areas(f)) : execFileSync('git', ['show', 'origin/areas:' + f], { cwd: ROOT, maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }), contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }); } catch { await r.abort().catch(() => {}); } });
     await page.route('https://dapi.kakao.com/**', (r) => r.fulfill({ path: path.join(__dirname, 'kakao-fake.js'), contentType: 'text/javascript' }));
     await page.addInitScript(([s, k]) => { if (sessionStorage.t) return; sessionStorage.t = 1; if (s) localStorage.setItem('apt.v2', JSON.stringify(s)); if (k) localStorage.setItem('apt.kakaoKey', k); }, [o.state || null, o.key ? KEY : '']);
     await page.goto(url);

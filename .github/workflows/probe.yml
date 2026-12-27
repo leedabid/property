@@ -2,7 +2,7 @@ name: 건축물대장 시험
 on:
   push:
     branches: [claude/project-thread-8hmxp2]
-    paths: [tools/areas.py]
+    paths: [tools/probe.py]
 concurrency: { group: probe, cancel-in-progress: true }
 permissions:
   contents: read
@@ -12,9 +12,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch --depth 1 origin prices && git worktree add --detach ../prices FETCH_HEAD && mkdir ../areas
-      - run: python -u tools/areas.py ../prices ../areas; python -c "import json;s=json.load(open('../areas/state.json'));print(json.dumps(s,ensure_ascii=False))" | gzip | base64 -w 3000
+      - run: python -u tools/probe.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          AREA_MIN: 7
-          AREA_ONLY: 250

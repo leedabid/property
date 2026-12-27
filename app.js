@@ -134,6 +134,8 @@ function loadGu(i) {
 const PRICES = 'https://raw.githubusercontent.com/leedabid/property/prices/p/';
 const TR = new Map();                // 단지 -> [[전용㎡(소수점 아래 버림), 1년 거래 수, [계약일, 만원, 층, 직거래면 1, 전용㎡]...]...]
 let TX = null;                       // 언제 받은 자료인지
+/* 건축물대장에서 찾은 공급면적: 단지 -> {전용㎡: [가장 작은 공급㎡, 가장 큰 공급㎡]}. 못 받으면 '확인 전'으로 둔다 */
+const SU = new Map(), AREAS = PRICES.replace('/prices/p/', '/areas/a/');
 const trGu = new Map(), trBusy = new Set();
 function loadTr(i) {
   if (trGu.has(i)) return trGu.get(i);
@@ -141,7 +143,8 @@ function loadTr(i) {
   const p = (async () => {
     try {
       if (!TX) TX = await getJSON(PRICES + 'index.json');
-      const j = await getJSON(PRICES + IX.gu[i].c + '.json');
+      const [j, su] = await Promise.all([getJSON(PRICES + IX.gu[i].c + '.json'), getJSON(AREAS + IX.gu[i].c + '.json').catch(() => ({}))]);
+      for (const id in su) SU.set(id, su[id]);
       for (const id in j) TR.set(id, j[id]);
     } catch { trGu.delete(i); }
     trBusy.delete(i);
@@ -220,7 +223,7 @@ const info = (id) => P.info[id] || {};
 const hhOf = (c) => parseInt(info(c.id).hh, 10) || c.hh || 0;
 const myYr = (c) => { const y = parseInt(info(c.id).yr, 10); return y >= 1900 && y <= 2100 ? y : 0; };   // '15'처럼 덜 적은 연도는 쓰지 않는다
 const yrOf = (c) => myYr(c) || c.yr || 0;
-/* 전용면적으로 어림한 공급 평수. 자료에 공급면적이 없어 전용의 1.33배로 본다 (전용 84㎡ → 34평, 59㎡ → 24평). 평수 조건으로 고를 때만 쓰고, 화면에는 정확한 전용면적을 적는다 */
+/* 전용면적으로 어림한 공급 평수: 전용의 1.33배 (전용 84㎡ → 34평, 59㎡ → 24평). 건축물대장에서 공급면적을 못 찾은 곳을 평수 조건으로 고를 때만 쓰고, 화면에는 적지 않는다 */
 const pyOf = (m2) => Math.round(m2 * 1.33 / 3.3058);
 const eok = (w) => +(w / 10000).toFixed(2) + '억';
 /* 계약일 '261219' → 2026.12.19 */
@@ -231,6 +234,15 @@ const exact = (t) => { const l = t.slice(2).map((x) => x[4]).filter(Boolean); re
 const midM2 = (t) => { const e = exact(t); return e ? (e[0] + e[1]) / 2 : t[0]; };
 const m2T = (t) => { const e = exact(t); return !e ? `${t[0]}㎡대` : e[0] === e[1] ? `${e[0]}㎡` : `${e[0]}~${e[1]}㎡`; };
 const m2P = (t) => { const e = exact(t); return !e ? '' : pyeong(e[0]) === pyeong(e[1]) ? pyeong(e[0]) : `${(e[0] / PY).toFixed(1)}~${pyeong(e[1])}`; };
+/* 그 면적의 공급㎡: [작은 것, 큰 것, 일부 타입만 찾았는지]. 하나도 못 찾았으면 null */
+function supOf(id, t) {
+  const o = SU.get(id), l = [...new Set(t.slice(2).map((x) => x[4]).filter(Boolean))], k = o ? l.filter((a) => o[a]) : [];
+  return k.length ? [Math.min(...k.map((a) => o[a][0])), Math.max(...k.map((a) => o[a][1])), k.length < l.length] : null;
+}
+const supMid = (u) => (u[0] + u[1]) / 2;
+const supT = (u) => (u[0] === u[1] ? `${u[0]}㎡` : `${u[0]}~${u[1]}㎡`), supP = (u) => (pyeong(u[0]) === pyeong(u[1]) ? pyeong(u[0]) : `${(u[0] / PY).toFixed(1)}~${pyeong(u[1])}`) + (u[2] ? ' · 일부 타입' : '');
+/* 평수 조건에 쓰는 공급 평수. 찾은 값이 먼저고, 없으면 어림한다 */
+const pyT = (id, t) => { const u = supOf(id, t); return u ? Math.floor(supMid(u) / PY) : pyOf(t[0]); };
 const typeOf = (id, m2) => (TR.get(id) || []).find((t) => t[0] === +m2) || null;
 const inPy = (a) => P.fl.py.some((x) => a >= x[0] && a < x[1]);
 /* 면적 하나의 대표 가격: 가장 최근 거래에서 90일 안에 있는 최근 거래(최대 5건)의 가운데값. 가족끼리의 거래가 섞이는 직거래는 뺀다.
@@ -243,12 +255,12 @@ function rep(t) {
 /* 화면과 조건에 쓸 실거래: 고른 평수 → 고른 가격에 맞는 면적 중 거래가 가장 많은 것 */
 function deal(c) {
   let l = TR.get(c.id); if (!l) return null;
-  if (P.fl.py) { l = l.filter((t) => inPy(pyOf(t[0]))); if (!l.length) return null; }
+  if (P.fl.py) { l = l.filter((t) => inPy(pyT(c.id, t))); if (!l.length) return null; }
   l = l.map((t) => ({ t, m2: t[0], n: t[1], ...rep(t) }));
   const r = P.fl.price, ok = r ? l.filter((t) => rgHas(r, t.won / 10000)) : l, gap = (t) => (t.won / 10000 < r[0] ? r[0] - t.won / 10000 : t.won / 10000 - r[1]);   // 맞는 면적이 없으면 고른 가격에 가장 가까운 면적
   return { ...(ok[0] || l.reduce((a, b) => (gap(b) < gap(a) ? b : a))), over: !ok.length };
 }
-/* 견줄 때 쓰는 가격(만원)과 전용 평당가. 직접 적은 가격이 먼저다. 모르면 0. 공급면적은 어림한 값이라 평당가에 쓰지 않는다 */
+/* 견줄 때 쓰는 가격(만원)과 전용 평당가. 직접 적은 가격이 먼저다. 모르면 0. 공급면적은 모르는 단지가 있어 줄을 세울 때는 쓰지 않는다 */
 function cost(c) {
   const i = info(c.id), p = parseFloat(i.p), own = p && i.m && typeOf(c.id, i.m), t = p ? null : deal(c);
   if (p) return { won: p * 10000, per: own ? p * 10000 * PY / midM2(own) : i.a ? p * 10000 * 1.33 / i.a : 0 };   // 공급 평수만 적은 예전 기록은 전용으로 어림해 바꾼다
@@ -301,7 +313,7 @@ function evalC(c) {
       else if ('qn'.includes(D[k].k) ? v < l : v > l) no(`${D[k].s === '평지' ? '경사' : k === 'qu' ? '큰길' : D[k].s} ${{ s: v + '%', w: v.toFixed(1) + 'km', n: v + '곳' }[D[k].k] || m(v)}`, `${{ s: l + '%', w: l + 'km', n: l + '곳' }[D[k].k] || m(l)} ${'qn'.includes(D[k].k) ? '이상' : '이하'}`);
     }
   }
-  const p = parseFloat(i.p), a = parseFloat(i.a) || (p && i.m ? pyOf(+i.m) : 0), hh = hhOf(c), yr = yrOf(c), un = [], t = deal(c);
+  const p = parseFloat(i.p), a = parseFloat(i.a) || (p && i.m ? (typeOf(c.id, i.m) ? pyT(c.id, typeOf(c.id, i.m)) : pyOf(+i.m)) : 0), hh = hhOf(c), yr = yrOf(c), un = [], t = deal(c);
   if (f.price) { if (!p) { if (!t) un.push('가격'); else if (t.over) no(`실거래 ${eok(t.won)}`, rgText('price', f.price)); } else if (!rgHas(f.price, p)) no(`가격 ${p}억`, rgText('price', f.price)); }
   if (f.py) { if (!a) { if (!t) un.push('평수'); } else if (!f.py.some((x) => a >= x[0] && a < x[1])) no(`${a}평`, pyText(f.py)); }
   if (f.hh) { if (!hh) un.push('세대수'); else if (!rgHas(f.hh, hh)) no(`${hh.toLocaleString()}세대`, rgText('hh', f.hh)); }
@@ -855,7 +867,7 @@ function vAdv() {
 }
 function vCond() {
   const n = nCond();
-  return `<div class="head"><h1>조건 바꾸기</h1>${n ? '<button class="link" data-act="reset">모두 끄기</button>' : ''}</div><div class="body"><h2>집 조건</h2>${vFl(['price', 'py', 'hh', 'yr'])}<p class="sub">${TX ? '가격과 평수는 최근 1년 실거래가로 어림해요. ' : ''}자료가 없어 모르는 단지는 '확인 필요'로 남겨 둬요.</p><h2>중요하게 볼 것</h2>${vWant()}<button class="btn row between" data-act="adv" aria-expanded="${S.adv}"><span>더 자세히 정하기</span><span class="sub">${S.adv ? '접기' : '중요한 정도, 거리, 개수'}</span></button>${S.adv ? `<p class="sub"><b>필수</b>로 정하면 기준을 벗어난 단지를 추천에서 빼요.</p>${vAdv()}` : ''}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><div class="row"><button class="btn" data-act="view" data-v="map">지도에서 보기</button><button class="btn pri grow" data-act="view" data-v="rank">추천 보기</button></div></div>`;
+  return `<div class="head"><h1>조건 바꾸기</h1>${n ? '<button class="link" data-act="reset">모두 끄기</button>' : ''}</div><div class="body"><h2>집 조건</h2>${vFl(['price', 'py', 'hh', 'yr'])}<p class="sub">${TX ? '가격은 최근 1년 실거래가로 보고, 평수는 공급면적이에요. 공급면적을 못 찾은 단지는 전용면적으로 어림해요. ' : ''}자료가 없어 모르는 단지는 '확인 필요'로 남겨 둬요.</p><h2>중요하게 볼 것</h2>${vWant()}<button class="btn row between" data-act="adv" aria-expanded="${S.adv}"><span>더 자세히 정하기</span><span class="sub">${S.adv ? '접기' : '중요한 정도, 거리, 개수'}</span></button>${S.adv ? `<p class="sub"><b>필수</b>로 정하면 기준을 벗어난 단지를 추천에서 빼요.</p>${vAdv()}` : ''}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><div class="row"><button class="btn" data-act="view" data-v="map">지도에서 보기</button><button class="btn pri grow" data-act="view" data-v="rank">추천 보기</button></div></div>`;
 }
 
 /* ---------- 홈과 질문 세 가지 ---------- */
@@ -977,6 +989,7 @@ ${R.outs.length ? `<button class="btn" data-act="outs" aria-expanded="${S.outOpe
 
 /* 만원 → 전용 평당가 */
 const perT = (won, t) => (won && t ? Math.round(won * PY / midM2(t)).toLocaleString() + '만' : '');
+const supPer = (won, u) => Math.round(won * PY / supMid(u)).toLocaleString() + '만';
 const perNote = (id) => { const x = perT(parseFloat(S.dp) * 10000, typeOf(id, S.dm)); return x ? `전용 평당 ${x} 원 · 오늘 날짜로 저장돼요` : '확인한 날짜는 자동으로 저장돼요.'; };
 /* 매물의 면적 고르기: 실거래가 있던 면적 중에서 고른다 */
 const typeSel = (id, k, v) => `<label class="fld">넓이 (전용면적)<select data-in="${k}"><option value="">고르기</option>${(TR.get(id) || []).slice().sort((a, b) => a[0] - b[0]).map((t) => `<option value="${t[0]}"${+v === t[0] ? ' selected' : ''}>${m2T(t)} (${m2P(t) || pyeong(t[0])})</option>`).join('')}</select></label>`;
@@ -1022,7 +1035,7 @@ function sizes(l) {
 function vCmp() {
   const l = cmpL(), head = `<div class="head" style="padding-left:4px"><button class="icon" data-act="view" data-v="fav" aria-label="저장한 단지로">${ic(I.back, 22)}</button><h1 class="grow">비교</h1></div>`;
   if (l.length < 2) return head + '<div class="body"><h2>비교할 단지를 2곳 이상 체크해 주세요</h2><button class="btn pri" data-act="view" data-v="fav">저장한 단지로 가기</button></div>';
-  const zs = sizes(l), z = zs.find((x) => x.z === S.cs) || zs.slice().sort((a, b) => b.k - a.k || (P.fl.py ? inPy(pyOf(b.z)) - inPy(pyOf(a.z)) : 0) || b.n - a.n)[0], ts = l.map((c) => (z ? near3(c.id, z.z) : null)), rp = ts.map((t) => t && rep(t)), ds = l.map((c, i) => (ts[i] ? dealsOf(c, ts[i][0]) : [])), rs = l.map(evalC), miss = '<span class="sub">없음</span>';
+  const zs = sizes(l), z = zs.find((x) => x.z === S.cs) || zs.slice().sort((a, b) => b.k - a.k || (P.fl.py ? inPy(pyOf(b.z)) - inPy(pyOf(a.z)) : 0) || b.n - a.n)[0], ts = l.map((c) => (z ? near3(c.id, z.z) : null)), rp = ts.map((t) => t && rep(t)), ds = l.map((c, i) => (ts[i] ? dealsOf(c, ts[i][0]) : [])), rs = l.map(evalC), us = l.map((c, i) => { const x = info(c.id); return !ts[i] ? null : x.a && +x.m === ts[i][0] ? [x.a * PY, x.a * PY, false, 1] : supOf(c.id, ts[i]); }), miss = '<span class="sub">없음</span>';
   /* 칸: 큰 글씨 하나와 작은 설명. best 는 클수록 좋은 값이고, 모르면 null */
   const cell = (b, s) => `<b>${b}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
   const line = (n, get, best) => { const v = l.map((c, i) => get(c, i)), b = best ? l.map((c, i) => best(c, i) ?? null) : [], known = b.filter((x) => x !== null), mx = Math.max(...known), win = known.length > 1 && known.some((x) => x !== mx); return `<tr><th scope="row">${n}</th>${v.map((x, i) => `<td${win && b[i] === mx ? ' class="best"' : ''}>${x || miss}</td>`).join('')}</tr>`; };
@@ -1036,14 +1049,15 @@ function vCmp() {
     const sum = win('가격 낮음', (c, i) => rp[i] && rp[i].won, (c, i) => eok(rp[i].won)) + win('전용 평당 낮음', (c, i) => perW(i), (c, i) => Math.round(perW(i)).toLocaleString() + '만') + win('역 가까움', (c) => c.st, (c) => m(c.st)) + win('새 아파트', (c) => (yrOf(c) ? 3000 - yrOf(c) : 0), (c) => yrOf(c) + '년') + win('큰 단지', (c) => (hhOf(c) ? 1e6 - hhOf(c) : 0), (c) => hhOf(c).toLocaleString() + '세대');
     h = `${sum ? `<div class="box" style="gap:0;padding:6px 14px"><h2 style="padding:6px 0">한눈에</h2>${sum}</div>` : ''}${table([
       line('전용면적', (c, i) => ts[i] && cell(m2T(ts[i]), m2P(ts[i]))),
-      line('공급면적', (c) => (info(c.id).a && ts.some((t) => t && +info(c.id).m === t[0]) ? cell(`${(info(c.id).a * PY).toFixed(1)}㎡`, `${esc(info(c.id).a)}평 · 직접 입력`) : '<span class="sub">확인 전</span>')),
+line('공급면적', (c, i) => (us[i] ? cell(us[i][3] ? us[i][0].toFixed(1) + '㎡' : supT(us[i]), supP(us[i]) + (us[i][3] ? ' · 직접 입력' : '')) : ts[i] && '<span class="sub">확인 전</span>')),
       line('최근 계약', (c, i) => ts[i] && cell(eok(ts[i][2][1]), `${dayT(ts[i][2][0])}<br>${ts[i][2][2]}층${ts[i][2][3] ? ' 직거래' : ''}`)),
       line('대표 가격', (c, i) => ts[i] && cell(eok(rp[i].won), rp[i].k > 1 ? `최근 ${rp[i].k}건 가운데값` : '1건'), (c, i) => rp[i] && -rp[i].won),
       line('전용 평당', (c, i) => ts[i] && cell(perT(rp[i].won, ts[i])), (c, i) => neg(perW(i))),
+      line('공급 평당', (c, i) => (us[i] ? cell(supPer(rp[i].won, us[i])) : ts[i] && '<span class="sub">확인 전</span>'), (c, i) => (us[i] ? -rp[i].won / supMid(us[i]) : null)),
       line('세대수', (c) => hhOf(c) && cell(hhOf(c).toLocaleString()), (c) => hhOf(c) || null),
       line('준공', (c) => yrOf(c) && cell(yrOf(c) + '년'), (c) => yrOf(c) || null),
       line('가까운 역', (c) => cell(m(c.st), esc(c.stN)), (c) => -c.st),
-      line('총점', (c, i) => esc(scoreT(rs[i])), (c, i) => (rs[i].out ? null : rs[i].s))])}${leg}<span class="sub">대표 가격은 석 달 안 최근 거래(최대 5건)의 가운데값이고 직거래는 뺐어요. 공급면적은 실거래 자료에 없어 어림하지 않고 비워 둬요.</span>`;
+      line('총점', (c, i) => esc(scoreT(rs[i])), (c, i) => (rs[i].out ? null : rs[i].s))])}${leg}<span class="sub">대표 가격은 석 달 안 최근 거래(최대 5건)의 가운데값이고 직거래는 뺐어요. 공급면적은 건축물대장에서 전용면적에 계단, 복도, 벽체 같은 주거공용을 더한 값이에요. 찾지 못한 곳은 어림하지 않고 "확인 전"으로 둬요.</span>`;
   } else if (S.ct === 1) {
     const ready = ds.every((x) => x), ok = l.map((c, i) => i).filter((i) => ds[i] && ds[i].length);
     h = !ready ? (ds.includes(false) ? noDeals : '<span class="sub">거래를 받고 있어요.</span>') : !ok.length ? '' : `<div class="row between"><h2>가격 흐름</h2>${rngB()}</div><div class="lg">${ok.map((i) => `<span>${no(i)}${esc(l[i].s)}</span>`).join('')}</div>${chart(ok.map((i) => ({ n: l[i].s, co: CO[i], l: ds[i] })))}${table([
@@ -1080,7 +1094,7 @@ function vTools() {
 <div class="box"><b style="font-size:16px">대출 계산</b><div class="g2"><label class="fld">대출금 (억)<input inputmode="decimal" data-in="ln" id="ln" placeholder="예: 4"></label><label class="fld">연 이자 (%)<input inputmode="decimal" data-in="ln" id="lr" placeholder="예: 4.2"></label><label class="fld">기간 (년)<input inputmode="numeric" data-in="ln" id="ly" placeholder="예: 30"></label></div><div id="lo" class="sub">세 칸을 채우면 갚는 방식별로 계산해요.</div></div>
 <div class="box"><b style="font-size:16px">평 ↔ ㎡</b><div class="g2"><label class="fld">평<input inputmode="decimal" data-in="py" id="py"></label><label class="fld">㎡<input inputmode="decimal" data-in="m2" id="m2"></label></div></div>
 <div class="box"><b style="font-size:16px">카카오맵 연결</b><span class="sub">${K.on ? '연결되어 있어요.' : read(KK) ? '키는 있지만 아직 연결되지 않았어요.' : '아직 키를 넣지 않았어요.'}</span>${read(KK) ? '<button class="btn" data-act="delkey">저장된 키 지우기</button>' : '<button class="btn" data-act="view" data-v="map">키 넣으러 가기</button>'}</div>
-<div class="box"><b style="font-size:16px">자료 출처</b><div class="sub">단지 이름과 위치, 역, 학교, 버스정류장, 공원, 큰길: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (${IX ? esc(IX.src) : ''} 기준, ODbL). 일부 학교와 단지 이름은 Overture 장소 자료(CDLA Permissive 2.0)로 보탰어요.</div><div class="sub">경사: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, EU와 ESA의 COPERNICUS 제공). 단지 안과 50m 둘레에 있는 길의 평균이에요. 건물 높이가 섞여 있어 참고용이에요.</div><div class="sub">실거래가: 국토교통부 아파트 매매 실거래가 상세 자료${TX ? ` (${esc(TX.at)}에 받음)` : ''}. 해제된 계약은 뺐어요. 전용면적은 신고된 값 그대로이고, 평수 조건으로 고를 때만 전용면적의 1.33배로 공급면적을 어림해요.</div><div class="sub">세대수와 준공연도: ${IX && IX.reb ? '한국부동산원 공동주택 단지 식별정보 (' + esc(IX.reb) + ' 기준). 연결하지 못한 단지는 비어 있어요.' : '아직 담지 못했어요. 단지 화면에서 직접 적을 수 있어요.'}</div><div class="sub">지도와 시설 개수: 카카오맵. 볼 때마다 새로 받고 저장하지 않아요.</div><div class="sub">지도 자료에 이름이 없는 단지는 빠질 수 있어요. 거리는 모두 직선거리예요.</div></div></div>`;
+<div class="box"><b style="font-size:16px">자료 출처</b><div class="sub">단지 이름과 위치, 역, 학교, 버스정류장, 공원, 큰길: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (${IX ? esc(IX.src) : ''} 기준, ODbL). 일부 학교와 단지 이름은 Overture 장소 자료(CDLA Permissive 2.0)로 보탰어요.</div><div class="sub">경사: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, EU와 ESA의 COPERNICUS 제공). 단지 안과 50m 둘레에 있는 길의 평균이에요. 건물 높이가 섞여 있어 참고용이에요.</div><div class="sub">실거래가: 국토교통부 아파트 매매 실거래가 상세 자료${TX ? ` (${esc(TX.at)}에 받음)` : ''}. 해제된 계약은 뺐어요. 전용면적은 신고된 값 그대로예요.</div><div class="sub">공급면적: 국토교통부 건축물대장. 같은 전용면적의 세대를 찾아 전용면적에 주거공용(계단, 복도, 벽체 등)을 더했어요. 주차장과 관리사무소 같은 기타공용은 뺐어요. 모든 세대를 본 것은 아니라 조금 다른 타입이 있을 수 있어요. 못 찾은 단지는 평수 조건으로 고를 때만 전용면적의 1.33배로 어림해요.</div><div class="sub">세대수와 준공연도: ${IX && IX.reb ? '한국부동산원 공동주택 단지 식별정보 (' + esc(IX.reb) + ' 기준). 연결하지 못한 단지는 비어 있어요.' : '아직 담지 못했어요. 단지 화면에서 직접 적을 수 있어요.'}</div><div class="sub">지도와 시설 개수: 카카오맵. 볼 때마다 새로 받고 저장하지 않아요.</div><div class="sub">지도 자료에 이름이 없는 단지는 빠질 수 있어요. 거리는 모두 직선거리예요.</div></div></div>`;
 }
 
 /* ---------- 겹쳐 뜨는 화면 ---------- */
@@ -1199,9 +1213,9 @@ function vPeer(c, t) {
 function vTrade(c) {
   const tr = TR.get(c.id);
   if (!tr) return trLost([c.gu]) ? lostT() : trBusy.has(c.gu) ? '<span class="sub">실거래가를 받고 있어요.</span>' : '<span class="sub">최근 1년 실거래가를 찾지 못했어요. 거래가 없었거나 단지를 연결하지 못한 경우예요.</span>';
-  const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
+  const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), su = supOf(c.id, t), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
   return `<div class="col" style="gap:6px"><span class="sub">넓이 (전용면적)</span><div class="scopes">${tr.slice().sort((x, y) => x[0] - y[0]).map((x) => `<button class="opt ty" data-act="ty" data-v="${x[0]}" aria-pressed="${x === t}">${m2T(x)}<small>${m2P(x) || pyeong(x[0])}</small></button>`).join('')}</div></div>
-<div class="box" style="gap:0;padding:4px 14px"><div class="fact"><span class="sub">최근 계약</span><span><b class="won">${eok(a[1])}</b><br><span class="sub">${dayT(a[0])} · ${a[2]}층${a[3] ? ' · 직거래' : ''}</span></span></div><div class="fact"><span class="sub">대표 가격</span><span><b>${eok(r.won)}</b><br><span class="sub">${r.k > 1 ? `석 달 안 최근 ${r.k}건의 가운데값` : t[1] > 1 ? '석 달 안 1건' : '1년 동안 1건뿐이라 참고만 해 주세요'}</span></span></div><div class="fact"><span class="sub">전용 평당</span><span><b>${perT(r.won, t)} 원</b></span></div><div class="fact" style="border:0"><span class="sub">1년 거래</span><b>${t[1]}건</b></div></div>
+<div class="box" style="gap:0;padding:4px 14px"><div class="fact"><span class="sub">최근 계약</span><span><b class="won">${eok(a[1])}</b><br><span class="sub">${dayT(a[0])} · ${a[2]}층${a[3] ? ' · 직거래' : ''}</span></span></div><div class="fact"><span class="sub">대표 가격</span><span><b>${eok(r.won)}</b><br><span class="sub">${r.k > 1 ? `석 달 안 최근 ${r.k}건의 가운데값` : t[1] > 1 ? '석 달 안 1건' : '1년 동안 1건뿐이라 참고만 해 주세요'}</span></span></div><div class="fact"><span class="sub">공급면적</span><span>${su ? `<b>${supT(su)}</b><br><span class="sub">${supP(su)}</span>` : '<span class="sub">확인 전</span>'}</span></div><div class="fact"><span class="sub">평당 가격</span><span><b>전용 ${perT(r.won, t)} 원</b>${su ? `<br><span class="sub">공급 ${supPer(r.won, su)} 원</span>` : ''}</span></div><div class="fact" style="border:0"><span class="sub">1년 거래</span><b>${t[1]}건</b></div></div>
 <div class="row between"><h2>가격 흐름</h2>${rngB()}</div>
 ${l ? `<div class="col" style="gap:4px"><b style="color:var(--navy)">${h.pct === null ? '거래가 적어 오르내림을 말하기 어려워요' : `최근 반년이 앞 반년보다 ${pctT(h.pct).replace('거의 그대로예요', '크게 다르지 않아요')}`}</b><span class="sub">${h.pct === null ? `앞 반년 ${h.n1}건, 최근 반년 ${h.n2}건` : `가운데값 ${eok(h.w1)}(${h.n1}건) → ${eok(h.w2)}(${h.n2}건)`}${top && dn >= 1 ? `. 지금 대표 가격은 받아 둔 ${span() > 12 ? `${span()}달` : '1년'} 중 가장 높았던 ${eok(top[1])}(${dayT(top[0])})보다 ${dn}% 낮아요` : ''}</span>${chart([{ n: c.s, co: CO[0], l }])}<span class="sub">점 하나가 거래 한 건이고, 선은 달마다의 가운데값이에요.</span></div>` : l === false ? noDeals : '<span class="sub">흐름을 받고 있어요.</span>'}
 ${vPeer(c, t)}
@@ -1397,7 +1411,7 @@ document.addEventListener('input', (e) => {
   else if (k === 'dm') { S.dm = t.value; $('#per').textContent = perNote(S.top[S.pi]); }
   else if (k === 'i.memo') setInfo(S.det, { memo: t.value });
   else if (k === 'i.m') {   // 고른 넓이와 15% 넘게 다른 공급 평수는 전에 본 다른 매물의 것이라 지운다
-    const e = pyOf(+t.value), old = t.value && info(S.det).a && Math.abs(info(S.det).a - e) > e * .15; setInfo(S.det, { m: t.value, ...(old ? { a: '' } : {}) }); if (old) $('[data-in="i.a"]').value = '';
+    const q = typeOf(S.det, t.value), e = q ? pyT(S.det, q) : pyOf(+t.value), old = t.value && info(S.det).a && Math.abs(info(S.det).a - e) > e * .15; setInfo(S.det, { m: t.value, ...(old ? { a: '' } : {}) }); if (old) $('[data-in="i.a"]').value = '';
     $('#gap').innerHTML = gapB(AP.get(S.det)); }
   else if (k.startsWith('i.')) { setInfo(S.det, { [k.slice(2)]: dec(t) }); if ($('#gap')) $('#gap').innerHTML = gapB(AP.get(S.det)); }
   else if (k === 'py') { const v = parseFloat(dec(t)); $('#m2').value = v ? (v * 3.305785).toFixed(1) : ''; }

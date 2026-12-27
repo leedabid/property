@@ -67,6 +67,12 @@ const T = {
     await p.click('[data-act=ct][data-v="1"]'); await p.waitForSelector('svg.chart'); assert.equal(await p.locator('svg.chart polyline').count(), 3); await p.locator('svg [data-act=mon]').last().click(); assert.match(await text(p, '.rd'), /년 \d+월/);
     await p.goBack(); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => S.view), 'fav'); return p;
   },
+  async '공급면적: 찾은 값만 적고, 평수 조건도 그 값으로 거른다'(o) {
+    const p = await o({ state: base(), areas: (f) => { const j = JSON.parse(price('p/' + f.slice(2))), r = {}; for (const id in j) for (const t of j[id]) if (t[0] === 84) for (const x of t.slice(2)) (r[id] = r[id] || {})[x[4]] = [130.04, 131.5]; return r; } });   // 84㎡ 를 모두 39평대로 꾸민다
+    await ready(p); await pick3(p); let t = await text(p, 'table'); assert.match(t, /공급면적\s+130\.04~131\.5㎡\s+39\.3~39\.8평/); assert.match(t, /공급 평당\s+[\d,]+만/);
+    const bad = await p.evaluate(() => { P.fl.py = [[39, 40]]; const l = pool().filter((c) => (typeOf(c.id, 84) || [])[1]), b = l.filter((c) => !deal(c) || deal(c).m2 !== 84).length; P.fl.py = [[34, 35]]; const x = l.filter((c) => (deal(c) || {}).m2 === 84).length; P.fl.py = 0; return [l.length > 3, b, x]; }); assert.deepEqual(bad, [true, 0, 0]);
+    await p.evaluate(() => { SU.clear(); drawScreen(); }); t = await text(p, 'table'); assert.match(t, /공급면적\s+확인 전/); assert.doesNotMatch(t, /39\./); return p;
+  },
   async '매물을 적으면 같은 넓이의 최근 실거래와 견준다'(o) {
     const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p); await pick3(p); await p.click('[data-act=ct][data-v="2"]'); await p.locator('text=적기').first().click();
     const won = await p.evaluate(() => typeOf(S.det, 84).slice(2).find((x) => !x[3])[1]); await p.fill('[data-in="i.p"]', String(won / 10000 * 1.1)); assert.match(await text(p, '#gap'), /넓이를 고르면/);

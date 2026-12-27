@@ -1,0 +1,33 @@
+name: 공급면적 찾기
+on:
+  schedule:
+    - cron: '43 5,11,20 * * *'     # 정부 하루 요청 한도와 느린 응답 때문에 여러 번에 나눠 채운다. 다 채우면 새로 거래된 면적만 찾고 금방 끝난다
+  workflow_dispatch:
+  push:
+    paths: [tools/areas.py, .github/workflows/areas.yml]
+permissions:
+  contents: write
+concurrency: areas
+jobs:
+  areas:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: 실거래가와 지난 결과 가져오기
+        run: |
+          git fetch --depth 1 origin prices && git worktree add --detach ../prices FETCH_HEAD
+          git fetch --depth 1 origin areas && git worktree add --detach ../areas FETCH_HEAD || mkdir ../areas
+      - name: 건축물대장에서 찾기
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python -u tools/areas.py ../prices ../areas
+      - name: areas 브랜치에 올리기 (늘 커밋 하나만 둔다)
+        run: |
+          mkdir ../up && cp -r ../areas/state.json ../areas/a ../up/ && cd ../up
+          git init -q -b areas && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "공급면적 $(TZ=Asia/Seoul date +%F)"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" areas
+        env:
+          TOKEN: ${{ github.token }}
