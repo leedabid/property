@@ -34,6 +34,17 @@ const T = {
     off = false; await p.click('[data-act=retr]'); await p.waitForFunction(() => TR.size && !trBusy.size); await p.waitForTimeout(150);
     assert.doesNotMatch(await text(p), /못 받았어요/); assert.ok(await p.evaluate(() => ranking().ok.filter(fits).length) > 0); return p;
   },
+  async '연결이 없으면 받아 둔 실거래가를 날짜와 함께 보여 준다'(o) {
+    let off = 0; const p = await o({ state: base(), net: async (r) => { if (off === 1) await r.abort(); return off > 0; } });
+    await ready(p); await p.waitForTimeout(200); const n = await p.evaluate(() => [ranking().ok.filter(fits).length, SU.size]), late = async () => { await p.reload(); await p.waitForFunction(() => IX && counted() && OLD.size === 2, null, { timeout: 9000 }); await p.waitForTimeout(150); };
+    off = 1; await late(); assert.match(await text(p), /새로 받지 못해 20\d\d\.\d\d\.\d\d에 받아 둔/); assert.deepEqual(await p.evaluate(() => [ranking().ok.filter(fits).length, SU.size]), n);
+    await tab(p, 'rank'); await p.click('.card'); await p.click('.sheet .tabs [data-v="1"]'); await p.waitForTimeout(200); assert.match(await text(p, '#over'), /받아 둔 실거래가를 보여/);
+    off = 2; await late(); assert.match(await text(p), /받아 둔 실거래가/);                                          // 응답이 멈춘 연결: 20초를 기다리지 않는다
+    off = 1; await p.reload(); await p.waitForFunction(() => OLD.size === 2 && !trBusy.size); off = 0;
+    await p.evaluate(async () => { const k = await keptTr(11), id = Object.keys(k.tr)[0]; k.tr.gone = k.tr[id]; k.su.gone = { 84: [1, 1] }; await keepTr(11, k); }); off = 1; await p.reload(); await p.waitForFunction(() => OLD.size === 2 && !trBusy.size && TR.has('gone')); off = 0;   // 새 자료에서 빠진 단지
+    await p.click('[data-act=retr]'); await p.waitForFunction(() => !OLD.size && !trBusy.size); assert.deepEqual(await p.evaluate(() => [TR.has('gone'), SU.has('gone')]), [false, false]); await p.waitForTimeout(150);
+    assert.doesNotMatch(await text(p), /받아 둔 실거래가/); assert.equal(await p.evaluate(() => !!TX.kept), false); return p;
+  },
   async '연결이 돌아오면 실거래가를 스스로 다시 받는다'(o) {
     let off = true; const p = await o({ state: base(), net: async (r) => { if (off) { await r.abort(); return true; } } });
     await ready(p); off = false; await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForFunction(() => TR.size > 0, null, { timeout: 5000 }); return p;
