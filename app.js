@@ -130,7 +130,7 @@ function loadTr(i) {
       for (const id in j) TR.set(id, j[id]);
     } catch { trGu.delete(i); }
     trBusy.delete(i);
-    clearTimeout(loadTr.t); loadTr.t = setTimeout(() => { if (S.view !== 'price' && !$('#screen').contains(document.activeElement) && !$('#over').contains(document.activeElement)) draw(); else { drawMap(); drawLive(); } }, 60);
+    clearTimeout(loadTr.t); loadTr.t = setTimeout(() => { if (S.view !== 'price' && !typing('#screen') && !typing('#over')) draw(); else { drawMap(); drawLive(); } }, 60);
   })();
   trGu.set(i, p); return p;
 }
@@ -144,7 +144,7 @@ const HX = new Map();
 async function loadFlow(i) {
   if (HX.has(i)) return;
   HX.set(i, null);
-  try { HX.set(i, await getJSON(PRICES.replace('/p/', '/h/') + IX.gu[i].c + '.json')); if (S.over === 'detail' && S.tab === 1 && !$('#over').contains(document.activeElement)) drawOver(); } catch { HX.delete(i); }
+  try { HX.set(i, await getJSON(PRICES.replace('/p/', '/h/') + IX.gu[i].c + '.json')); if (S.over === 'detail' && S.tab === 1 && !typing('#over')) drawOver(); } catch { HX.delete(i); }
 }
 function loadBd(i) {
   const k = 'b' + i;
@@ -622,6 +622,8 @@ function drawNav() {
     return `<button data-act="view" data-v="${v}"${a ? ' aria-current="page"' : ''}>${ic(I[i], 22)}${t}</button>`;
   }).join('');
 }
+/* 적는 중인 칸이 있으면 화면을 새로 그리지 않는다. 단추나 체크 칸에 초점이 남은 것은 적는 중이 아니다 */
+function typing(q) { const f = document.activeElement; return $(q).contains(f) && f.matches('input:not([type=checkbox]),textarea,select'); }
 /* 화면을 새로 그려도 방금 누른 단추에 초점을 돌려준다. 안 그러면 화면 읽기 기능과 키보드는 누를 때마다 맨 위로 돌아간다 */
 function focusKey(e) { const f = document.activeElement; return f && f.dataset && f.dataset.act && e.contains(f) ? ['act', 'v', 'k'].filter((x) => f.dataset[x] !== undefined).map((x) => `[data-${x}="${CSS.escape(f.dataset[x])}"]`).join('') : ''; }
 const refocus = (e, k) => { const f = k && e.querySelector(k); if (f) f.focus({ preventScroll: true }); };
@@ -1050,7 +1052,7 @@ const nameFor = (c) => (/^(현대|삼성|한양|우성|성원|삼익|극동|동�
 const setInfo = (id, o) => { P.info[id] = { ...info(id), ...o }; if ('p' in o) P.info[id].d = o.p ? new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : ''; save(); };
 /* 맞는 단지를 세는 화면에서 쓸 자료를 받는다 */
 const COUNTS = ['home', 'ask', 'cond', 'rank'];
-function fill() { if (IX && COUNTS.includes(S.view)) loadPool().then(() => { if (!COUNTS.includes(S.view)) return; need(pool()); if ($('#screen').contains(document.activeElement) && document.activeElement.dataset.in) drawLive(); else drawScreen(); }); }
+function fill() { if (IX && COUNTS.includes(S.view)) loadPool().then(() => { if (!COUNTS.includes(S.view)) return; need(pool()); if (typing('#screen')) drawLive(); else drawScreen(); }); }
 const condBack = () => (S.ask ? ask(3, S.ask.one) : view('cond'));
 function view(v) {
   const same = S.view === v && !S.over; leave(); if (same) delete SCR[v];      // 보고 있는 메뉴를 다시 누르면 맨 위로
@@ -1211,7 +1213,7 @@ async function boot() {
   S.err = '';
   if (P.last && P.last.area) { const a = findArea(P.last.area); if (a) { S.area = a; loadGu(+a.split(':')[0]).then(() => { if (K.map) idle(); else draw(); }, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); } }
   if (S.view === 'map') view('map');
-  else { if (!$('#screen').contains(document.activeElement)) drawScreen(); if (S.over) drawOver(); if (S.view === 'fav') loadFavs(); fill(); if (S.view === 'home') loadFavs(); }   // 적고 있던 칸은 건드리지 않는다
+  else { if (!typing('#screen')) drawScreen(); if (S.over) drawOver(); if (S.view === 'fav') loadFavs(); fill(); if (S.view === 'home') loadFavs(); }   // 적고 있던 칸은 건드리지 않는다
   if (read(KK)) kakaoStart();
 }
 boot();

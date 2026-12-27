@@ -62,6 +62,11 @@ const T = {
     await p.evaluate(async () => { const r = ranking().ok.find((x) => (TR.get(x.c.id) || []).some((t) => t[1] > 12)); openDet(r.c.id); await loadFlow(r.c.gu); S.tab = 1; drawOver(); });
     await p.waitForFunction(() => HX.get(AP.get(S.det).gu)); await p.evaluate(() => drawOver()); await p.focus('svg [data-act=mon]'); await p.keyboard.press('Enter'); assert.notEqual(await p.evaluate(() => S.mon), ''); return p;
   },
+  async '단추를 누른 채 기다려도 실거래가가 오면 목록이 바뀐다'(o) {
+    let go, wait = new Promise((ok) => { go = ok; }); const p = await o({ state: base(), net: async () => { await wait; } });
+    await p.waitForFunction(() => IX && !poolMiss().length); await tab(p, 'rank'); await p.click('[data-act=scope][data-v=all]'); assert.equal(await p.evaluate(() => document.activeElement.dataset.act), 'scope');
+    go(); await ready(p); assert.match(await text(p), /실거래 \d/); return p;
+  },
   async '망가진 저장값으로도 열린다'(o) {
     const p = await o({ state: { lv: { st: 9, zz: 1 }, fl: { price: 'x', py: [[3]], hh: null }, areas: [1, '없는구|없는동'], fav: { nope: 1 }, info: { nope: { yr: '15' } }, sort: 'constructor', last: { lat: 'a' } } });
     await p.waitForTimeout(800); for (const v of ['rank', 'fav', 'cond', 'home']) await tab(p, v === 'cond' ? 'home' : v); assert.equal(await p.evaluate(() => S.sort), 'score'); return p;
