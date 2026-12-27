@@ -1,0 +1,16 @@
+name: 건축물대장 시험
+on:
+  push:
+    branches: [claude/project-thread-8hmxp2]
+    paths: [tools/probe.py]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tools/probe.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
