@@ -111,12 +111,14 @@ const T = {
   async '예산 계산: 한도를 지키고 가격 조건에 넣는다'(o) {
     const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p);
     const g = (x) => p.evaluate((v) => { const b = budget({ r: '4', y: '30', l: 40, m: '', ...v }); return b && [b.p, +b.loan.toFixed(1)]; }, x);
-    assert.deepEqual(await g({ c: '4' }), [4, 0]);                                 // 대출 없음
-    assert.deepEqual(await g({ c: '3', m: '1000' }), [5, 2]);                      // 집값의 40%
-    assert.deepEqual(await g({ c: '9', m: '1000' }), [15, 6]); assert.deepEqual(await g({ c: '10', m: '1000' }), [15, 5]);   // 15억을 넘으면 한도가 4억으로 준다
-    assert.deepEqual(await g({ c: '5', m: '100' }), [7, 2]);                       // 월 100만, 4%, 30년이면 약 2.09억
+    /* 세금과 중개보수: 5억은 1.1% + 0.4%, 7억은 1.6667%(여수시 2026 세율표), 9억부터 3.3% */
+    assert.deepEqual(await p.evaluate(() => [[5], [7], [9], [10], [15], [10, true], [1.9]].map((x) => { const c = buyCost(...x); return [c.tax, c.fee]; })), [[550, 200], [1283, 280], [2970, 450], [3300, 500], [4950, 1050], [3500, 500], [209, 80]]);
+    assert.deepEqual(await g({ c: '4.06' }), [4, 0]);                              // 4억 집: 세금 440만 + 중개보수 160만
+    assert.deepEqual(await g({ c: '3.075', m: '1000' }), [5, 2]);                  // 집값의 40%
+    assert.deepEqual(await g({ c: '9.6', m: '1000' }), [15, 6]); assert.deepEqual(await g({ c: '10', m: '1000' }), [15, 5.6]);   // 15억을 넘으면 한도가 4억으로 준다
     assert.equal(await g({ c: '' }), null); assert.equal(await g({ c: '3', y: '0' }), null);
     await p.evaluate(() => ask(2)); await p.click('text=내 예산을 잘 모르겠어요'); await p.fill('[data-in=bud][data-k=c]', '6'); await p.fill('[data-in=bud][data-k=m]', '200'); await p.click('#budok');
+    const d = await p.evaluate(() => { const c = [...AP.values()].find((x) => TR.has(x.id)); S.det = c.id; S.over = 'detail'; S.tab = 1; drawOver(); const e = $('#over').innerText; S.over = ''; drawOver(); return e; }); assert.match(d, /살 때 더 드는 돈\s+약 [\d.,]+[만억] 원/);
     assert.match(await text(p), /맞는 단지/); assert.match(await p.evaluate(() => houseL().join()), /^\d+(\.\d)?억 이하$/); assert.equal(await p.evaluate(() => S.view + S.over), 'ask'); return p;
   },
   async '집 조건 직접 정하기: 양 끝을 정하고, 잘못 적은 값은 바로잡는다'(o) {

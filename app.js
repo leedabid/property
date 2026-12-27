@@ -783,26 +783,35 @@ const pyBar = () => (P.fl.py || [[0, INF]]).map(([a, b]) => { const e = b >= INF
 /* 내 예산 계산: 가진 돈, 매달 갚을 돈으로 살 수 있는 가장 비싼 집값을 찾는다. 적은 금액은 저장하지 않는다.
    집값별 대출 한도와 LTV 는 금융위원회 설명(2026-08-14, korea.kr newsId=148970085) 기준. 바뀌면 여기만 고친다 */
 const LOAN = { at: '2026년 8월', cap: (p) => (p <= 15 ? 6 : p <= 25 ? 4 : 2), ltv: [40, 70] };
+/* 집을 살 때 집값 말고 드는 돈(만원). p 는 억, big 은 전용 85㎡ 초과. 집이 한 채가 되는 경우의 유상거래 세율이고 감면은 넣지 않는다.
+   취득세: 지방세법 제11조(6억까지 1%, 9억까지 가액 x 2/3 - 3 %, 그 위 3%). 지방교육세는 취득세의 10%, 농어촌특별세는 85㎡ 초과만 집값의 0.2%.
+   중개보수: 공인중개사법 시행규칙과 서울 조례의 상한(부가세 별도). 2026년 12월에 확인했고, 바뀌면 여기만 고친다 */
+function buyCost(p, big) {
+  const rate = p <= 6 ? 1 : p <= 9 ? +(p * 2 / 3 - 3).toFixed(4) : 3, tax = p * 100 * (rate * 1.1 + (big ? .2 : 0));
+  const fee = p < .5 ? Math.min(25, p * 60) : p < 2 ? Math.min(80, p * 50) : p * (p < 9 ? 40 : p < 12 ? 50 : p < 15 ? 60 : 70);
+  return { tax: Math.round(tax), fee: Math.round(fee), sum: Math.round(tax + fee) };
+}
+const manT = (w) => (w >= 10000 ? eok(w) : w.toLocaleString() + '만') + ' 원';
 S.bud = { c: '', m: '', r: '4.5', y: '30', l: 40 };
 function budget({ c, m: pay, r, y, l }) {
   const cash = parseFloat(c) || 0, mon = parseFloat(pay) || 0, i = parseFloat(r) / 1200, n = Math.round(parseFloat(y) * 12);
   if (!(cash > 0) || !(i >= 0) || !(n > 0)) return null;
   const can = (mon / 10000) * (i ? (1 - (1 + i) ** -n) / i : n), lim = (p) => Math.min(can, LOAN.cap(p), p * l / 100);
-  let p = 0; for (let x = 1; x <= 5000; x++) { if (x / 10 - lim(x / 10) > cash + 1e-9) break; p = x / 10; }      // 필요한 내 돈은 집값이 오를수록 늘기만 하므로 처음 넘는 곳에서 멈춘다
+  let p = 0; for (let x = 1; x <= 5000; x++) { if (x / 10 + buyCost(x / 10).sum / 10000 - lim(x / 10) > cash + 1e-9) break; p = x / 10; }      // 필요한 내 돈은 집값이 오를수록 늘기만 하므로 처음 넘는 곳에서 멈춘다
   if (!p) return null;
-  const loan = Math.max(0, p - cash), next = p + .1;
-  return { p, loan, pay: loan * 10000 * (i ? i / (1 - (1 + i) ** -n) : 1 / n), why: can <= Math.min(LOAN.cap(next), next * l / 100) ? '매달 갚을 돈' : LOAN.cap(next) <= next * l / 100 ? '집값별 대출 한도' : '집값의 ' + l + '% 한도' };
+  const cost = buyCost(p), loan = Math.max(0, p + cost.sum / 10000 - cash), next = p + .1;
+  return { p, cost, loan, pay: loan * 10000 * (i ? i / (1 - (1 + i) ** -n) : 1 / n), why: can <= Math.min(LOAN.cap(next), next * l / 100) ? '매달 갚을 돈' : LOAN.cap(next) <= next * l / 100 ? '집값별 대출 한도' : '집값의 ' + l + '% 한도' };
 }
 function budT() {
   const b = budget(S.bud); if (!b) return '<span class="sub">가진 돈과 매달 갚을 수 있는 돈을 적으면 계산해요.</span>';
-  return `<span class="sub">살 수 있는 집값</span><b style="font-size:24px;color:var(--navy)">약 ${b.p}억까지</b><span>${b.loan > 0 ? `대출 ${+b.loan.toFixed(1)}억, 매달 약 ${Math.round(b.pay).toLocaleString()}만 원` : '대출 없이 살 수 있는 금액이에요'}</span>${b.loan > 0 ? `<span class="sub">${b.why}에 맞춘 금액이에요.</span>` : ''}`;
+  return `<span class="sub">살 수 있는 집값</span><b style="font-size:24px;color:var(--navy)">약 ${b.p}억까지</b><span>${b.loan > 0 ? `대출 ${+b.loan.toFixed(1)}억, 매달 약 ${Math.round(b.pay).toLocaleString()}만 원` : '대출 없이 살 수 있는 금액이에요'}</span><span class="sub">취득세 등 ${manT(b.cost.tax)}과 중개보수 최대 ${manT(b.cost.fee)}을 내 돈에서 먼저 뺐어요.${b.loan > 0 ? ` ${b.why}에 맞춘 금액이에요.` : ''}</span>`;
 }
 function oBud() {
   const b = S.bud, f = (k, t, ph) => `<label class="fld">${t}<input inputmode="decimal" data-in="bud" data-k="${k}" value="${esc(b[k])}" placeholder="${ph}"></label>`;
   return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="내 예산 계산"><div class="row" style="padding:12px 6px 8px 16px"><h2 class="grow" style="font-size:19px">내 예산 계산</h2>${closeB}</div><div class="body" style="padding-top:4px"><div class="g2">${f('c', '집 사는 데 쓸 내 돈 (억)', '예: 4')}${f('m', '매달 갚을 수 있는 돈 (만 원)', '예: 200')}${f('r', '대출 이자 (연 %)', '예: 4.5')}${f('y', '갚는 기간 (년)', '예: 30')}</div>
 <div class="col" style="gap:6px"><span class="sub">집값에서 빌릴 수 있는 비율</span><div class="g2">${LOAN.ltv.map((x) => `<button class="opt" data-act="ltv" data-v="${x}" aria-pressed="${b.l === x}">${x === 40 ? '40% (서울·규제지역)' : '70% (그 밖의 지역)'}</button>`).join('')}</div></div>
 <div class="box blue" style="gap:4px" id="budo" aria-live="polite">${budT()}</div>
-<p class="sub">취득세, 중개비, 이사비는 넣지 않았으니 내 돈에서 먼저 빼고 적어 주세요. 이자는 예시이니 은행에서 본 값으로 바꿔 주세요.</p>
+<p class="sub">세금은 집이 한 채가 되고 전용 85㎡ 이하일 때로 계산했어요. 이미 집이 있으면 세금이 훨씬 커질 수 있어요. 이사비와 수리비는 넣지 않았어요. 이자는 예시이니 은행에서 본 값으로 바꿔 주세요.</p>
 <p class="sub">집값별 대출 한도(15억까지 6억, 25억까지 4억, 그 위는 2억)는 ${LOAN.at} 금융위원회 설명 기준이에요. 소득과 다른 빚에 따라 실제 한도는 더 적을 수 있고 규제도 바뀔 수 있으니, 계약 전에 은행에서 꼭 확인해 주세요. 적은 금액은 저장하지 않아요.</p></div>
 <div class="foot"><button class="btn pri grow" data-act="budok" id="budok"${budget(b) ? '' : ' disabled'}>이 금액을 가격 조건으로 쓰기</button></div></div></div>`;
 }
@@ -1227,9 +1236,10 @@ function vPeer(c, t) {
 function vTrade(c) {
   const tr = TR.get(c.id);
   if (!tr) return trLost([c.gu]) ? lostT() : trBusy.has(c.gu) ? '<span class="sub">실거래가를 받고 있어요.</span>' : '<span class="sub">최근 1년 실거래가를 찾지 못했어요. 거래가 없었거나 단지를 연결하지 못한 경우예요.</span>';
-  const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), su = supOf(c.id, t), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
+  const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), su = supOf(c.id, t), bc = buyCost(r.won / 10000, midM2(t) > 85), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
   return `${oldT([c.gu])}<div class="col" style="gap:6px"><span class="sub">넓이 (전용면적)</span><div class="scopes">${tr.slice().sort((x, y) => x[0] - y[0]).map((x) => `<button class="opt ty" data-act="ty" data-v="${x[0]}" aria-pressed="${x === t}">${m2T(x)}<small>${m2P(x) || pyeong(x[0])}</small></button>`).join('')}</div></div>
-<div class="box" style="gap:0;padding:4px 14px"><div class="fact"><span class="sub">최근 계약</span><span><b class="won">${eok(a[1])}</b><br><span class="sub">${dayT(a[0])} · ${a[2]}층${a[3] ? ' · 직거래' : ''}</span></span></div><div class="fact"><span class="sub">대표 가격</span><span><b>${eok(r.won)}</b><br><span class="sub">${r.k > 1 ? `석 달 안 최근 ${r.k}건의 가운데값` : t[1] > 1 ? '석 달 안 1건' : '1년 동안 1건뿐이라 참고만 해 주세요'}</span></span></div><div class="fact"><span class="sub">공급면적</span><span>${su ? `<b>${supT(su)}</b><br><span class="sub">${supP(su)}</span>` : '<span class="sub">확인 전</span>'}</span></div><div class="fact"><span class="sub">평당 가격</span><span><b>전용 ${perT(r.won, t)} 원</b>${su ? `<br><span class="sub">공급 ${supPer(r.won, su)} 원</span>` : ''}</span></div><div class="fact" style="border:0"><span class="sub">1년 거래</span><b>${t[1]}건</b></div></div>
+<div class="box" style="gap:0;padding:4px 14px"><div class="fact"><span class="sub">최근 계약</span><span><b class="won">${eok(a[1])}</b><br><span class="sub">${dayT(a[0])} · ${a[2]}층${a[3] ? ' · 직거래' : ''}</span></span></div><div class="fact"><span class="sub">대표 가격</span><span><b>${eok(r.won)}</b><br><span class="sub">${r.k > 1 ? `석 달 안 최근 ${r.k}건의 가운데값` : t[1] > 1 ? '석 달 안 1건' : '1년 동안 1건뿐이라 참고만 해 주세요'}</span></span></div><div class="fact"><span class="sub">공급면적</span><span>${su ? `<b>${supT(su)}</b><br><span class="sub">${supP(su)}</span>` : '<span class="sub">확인 전</span>'}</span></div><div class="fact"><span class="sub">평당 가격</span><span><b>전용 ${perT(r.won, t)} 원</b>${su ? `<br><span class="sub">공급 ${supPer(r.won, su)} 원</span>` : ''}</span></div><div class="fact"><span class="sub">1년 거래</span><b>${t[1]}건</b></div><div class="fact" style="border:0"><span class="sub" style="white-space:nowrap">살 때 더 드는 돈</span><span><b>약 ${manT(bc.sum)}</b><br><span class="sub">취득세 등 ${manT(bc.tax)}<br>중개보수 최대 ${manT(bc.fee)}</span></span></div></div>
+<span class="sub">더 드는 돈은 대표 가격으로 사서 집이 한 채가 될 때예요. 이미 집이 있으면 세금이 훨씬 커질 수 있어요.</span>
 <div class="row between"><h2>가격 흐름</h2>${rngB()}</div>
 ${l ? `<div class="col" style="gap:4px"><b style="color:var(--navy)">${h.pct === null ? '거래가 적어 오르내림을 말하기 어려워요' : `최근 반년이 앞 반년보다 ${pctT(h.pct).replace('거의 그대로예요', '크게 다르지 않아요')}`}</b><span class="sub">${h.pct === null ? `앞 반년 ${h.n1}건, 최근 반년 ${h.n2}건` : `가운데값 ${eok(h.w1)}(${h.n1}건) → ${eok(h.w2)}(${h.n2}건)`}${top && dn >= 1 ? `. 지금 대표 가격은 받아 둔 ${span() > 12 ? `${span()}달` : '1년'} 중 가장 높았던 ${eok(top[1])}(${dayT(top[0])})보다 ${dn}% 낮아요` : ''}</span>${chart([{ n: c.s, co: CO[0], l }])}<span class="sub">점 하나가 거래 한 건이고, 선은 달마다의 가운데값이에요.</span></div>` : l === false ? noDeals : '<span class="sub">흐름을 받고 있어요.</span>'}
 ${vPeer(c, t)}

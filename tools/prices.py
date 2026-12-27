@@ -2,7 +2,7 @@
 
 사용: DATA_GO_KR_KEY=... python tools/prices.py <지난 결과 폴더>
 지난 결과 폴더(prices 브랜치)의 raw/ 를 이어 쓰고, 앱이 읽는 p/<구>.json 과 p/index.json 을 새로 쓴다. d/<구>.json 은 받아 둔 기간(최대 3년)의 모든 거래.
-최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다.
+최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다. 옛 달은 하루에 한 달씩 다시 받는다.
 """
 import sys, os, re, json, gzip, time, datetime, collections, urllib.parse, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -120,7 +120,9 @@ def main(d):
         old[ym] = json.load(gzip.open(f, 'rt')) if os.path.exists(f) else {}
     # 직거래 표시를 담기 전에 받은 달은 한 번 더 받는다(어느 달이든 직거래는 있다)
     bare = {ym for ym in want if old[ym] and not any(len(x) > 8 for r in old[ym].values() for x in r)}
+    again = want[FRESH + now.toordinal() % (MONTHS - FRESH)]             # 석 달이 지나 해제된 계약도 빠지게, 옛 달을 하루에 하나씩 돌아가며 다시 받는다
     jobs = [(c, ym) for j, ym in enumerate(want) for c in CODES if j < FRESH or ym in bare or c not in old[ym]][:JOBS]
+    jobs += [(c, again) for c in CODES if (c, again) not in set(jobs)]
     bad = collections.Counter(); t0 = time.monotonic(); fresh = set(want[:FRESH]); late = collections.Counter()
     def one(j):
         if j[1] not in fresh and time.monotonic() - t0 > LIMIT: late[j[1]] += 1; return j, None
