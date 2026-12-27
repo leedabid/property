@@ -190,3 +190,6 @@ select{min-height:44px;padding:0 10px;border:1px solid #8993A8;border-radius:9px
 .bigtext .cl{font-size:14px}.bigtext .cl b{font-size:17px}.bigtext .cl.slim b{font-size:14.5px}
 .rgh{min-height:36px}.rgh b{margin-left:4px;color:var(--navy)}.rgh .link{min-height:36px;flex:none}
 .lim.rgb{margin-top:0;gap:6px}#app .rgb .g2 label{gap:2px 6px;flex-wrap:wrap;font-size:14px;white-space:nowrap}#app .rgb .g2 input{flex:1 1 64px;min-width:0;width:64px;height:44px;padding:0 6px;text-align:center;font-weight:700;color:var(--ink)}#app .rgb .g2 input::placeholder{font-weight:400}
+.gl{display:flex;gap:10px}.gl>b{flex:none;width:68px;padding-top:2px;font-size:13px}
+#ctl .two{line-height:1.2;font-size:12px}
+.lb.out .c:has(b){flex-direction:column;align-items:center;line-height:1.3}.lb.out .c b{max-width:118px;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
