@@ -117,7 +117,8 @@ def main(src, d):
             g['n'], g['t'] = n, total
             with lock: got['|'.join(k)] = g
     todo = [k for k in want if lack(k) and f'{k[0]}|{k[1]}' in bj]; todo.sort(key=lambda k: (k[0][0] != '1', -sum(want[k].values())))   # 서울부터, 거래가 많은 단지부터
-    with ThreadPoolExecutor(8) as ex: list(ex.map(one, [(k, n) for n in range(1, PAGES + 1) for k in todo]))   # 모든 단지를 한 쪽씩 먼저 보고, 덜 찾은 곳을 더 본다
+    with ThreadPoolExecutor(8) as ex:
+        for n in range(1, PAGES + 1): list(ex.map(one, [(k, n) for k in todo]))   # 모든 단지를 한 쪽씩 먼저 보고, 덜 찾은 곳을 더 본다. 같은 단지를 겹쳐 세지 않게 한 바퀴씩 끝낸다
     os.makedirs(f'{d}/a', exist_ok=True); json.dump(st, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
     out = {gu: {} for gu in link}; ok = tot = 0
     for k, w in want.items():
@@ -128,7 +129,7 @@ def main(src, d):
             if not s: continue
             ok += n
             for gu, i in at[f'{k[0][:4]}|{k[1]}|{k[2]}']:
-                x = out[gu].setdefault(i, {}).setdefault(str(a), [min(s), max(s)]); x[0] = min(x[0], *s); x[1] = max(x[1], *s)
+                x = out[gu].setdefault(i, {}).setdefault(f'{a:g}', [min(s), max(s)]); x[0] = min(x[0], *s); x[1] = max(x[1], *s)   # 84.0 은 앱이 84 로 찾는다
     for gu, o in out.items(): json.dump(o, open(f'{d}/a/{gu}.json', 'w'), separators=(',', ':'))
     left = sum(lack(k) for k in want)
     print(f'요청 {calls[0]:,}건, {(time.monotonic() - t0) / 60:.0f}분. 지번 {len(want):,}곳 중 {len(want) - left:,}곳 끝. 거래 {tot:,}건 중 {ok:,}건의 공급면적을 앎.', *stop)
