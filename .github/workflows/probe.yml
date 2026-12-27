@@ -3,6 +3,7 @@ on:
   push:
     branches: [claude/project-thread-8hmxp2]
     paths: [tools/probe.py]
+concurrency: { group: probe, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
