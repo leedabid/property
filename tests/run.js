@@ -78,6 +78,19 @@ const T = {
     await p.evaluate(() => ask(2)); await p.click('text=내 예산을 잘 모르겠어요'); await p.fill('[data-in=bud][data-k=c]', '6'); await p.fill('[data-in=bud][data-k=m]', '200'); await p.click('#budok');
     assert.match(await text(p), /맞는 단지/); assert.match(await p.evaluate(() => houseL().join()), /^\d+(\.\d)?억 이하$/); assert.equal(await p.evaluate(() => S.view + S.over), 'ask'); return p;
   },
+  async '집 조건 직접 정하기: 양 끝을 정하고, 잘못 적은 값은 바로잡는다'(o) {
+    const p = await o({ state: base({ fl: { price: 15, py: 0, hh: 300, yr: 2010 } }) }), fl = (k) => p.evaluate((x) => P.fl[x], k), box = (k, e) => p.locator(`[data-in=rg][data-k=${k}][data-e="${e}"]`), dot = (k, e) => p.locator(`[data-in=rgs][data-k=${k}][data-e="${e}"]`);
+    await ready(p); assert.deepEqual([await fl('price'), await fl('hh'), await fl('yr')], [[0, 15], [300, 0], [2010, 0]]);   // 예전 저장값(숫자 하나)
+    await p.evaluate(() => view('cond')); assert.equal(await p.locator('.rgb').count(), 0);                                   // 단추에 있는 값이면 접힌 채로
+    await p.click('[data-act=rg][data-v=hh]'); await box('hh', 0).fill('150'); await box('hh', 1).pressSequentially('800'); assert.deepEqual(await fl('hh'), [150, 800]);
+    await box('hh', 0).fill('900'); assert.deepEqual(await fl('hh'), [150, 800]); await box('hh', 0).blur(); assert.deepEqual(await fl('hh'), [800, 900]);
+    await box('hh', 0).fill('155'); await dot('hh', 1).fill('10'); assert.deepEqual(await fl('hh'), [155, 500]);              // 점을 옮겨도 반대쪽에 적은 값은 그대로
+    await p.click('[data-act=rg][data-v=yr]'); await box('yr', 1).fill('2018'); await box('yr', 0).fill('20'); await box('yr', 0).blur(); assert.deepEqual(await fl('yr'), [2010, 2018]);
+    await box('yr', 0).fill('1990');
+    const [n, bad] = await p.evaluate(() => { const l = ranking().ok.filter(fits).map((r) => r.c); return [l.length, l.filter((c) => hhOf(c) < 155 || hhOf(c) > 500 || yrOf(c) < 1990 || yrOf(c) > 2018 || deal(c).won > 150000).length]; });
+    assert.ok(n > 0); assert.equal(bad, 0);
+    await p.evaluate(() => { S.bud = { c: '6', m: '200', r: '4', y: '30', l: 40 }; ACT.budok(); }); assert.equal((await fl('price'))[0], 0); await p.reload(); await ready(p); assert.deepEqual(await fl('hh'), [155, 500]); return p;
+  },
   async '가격을 확인하던 중에 지역을 되돌려도 멈추지 않는다'(o) {
     const p = await o({ state: base() }); await ready(p); await tab(p, 'rank'); await p.evaluate(() => { pickDrop([picks()[0]]); ACT.price(); }); assert.equal(await p.evaluate(() => S.view), 'price');
     await p.click('[data-act=undo]'); await p.waitForSelector('.card'); assert.equal(await p.evaluate(() => S.view), 'rank'); return p;
