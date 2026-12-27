@@ -129,6 +129,17 @@ const T = {
     const bad = await p.evaluate(() => [...AP.values()].filter((c) => { const h = glance(c), [g, w = ''] = h.split('살펴볼 점'); return /undefined|NaN|null/.test(h) || (g.includes('거의 평지') && c.sl > 3) || (w.includes('언덕') && c.sl <= 6) || (g.includes('역 가까움') && c.st > 700) || (w.includes('역까지') && c.st < 900); }).map((c) => c.n));
     assert.deepEqual(bad, []); await tab(p, 'rank'); await p.click('.card'); assert.match(await text(p, '.sheet'), /좋은 점/); return p;
   },
+  async '이름이 같은 역을 구 이름으로 구분해 찾는다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.click('[data-act=find]'); await p.fill('[data-in=q]', '양평역'); await p.waitForFunction(() => document.querySelectorAll('.list button').length > 1);
+    const t = await text(p, '#over'); assert.match(t, /역 · 영등포구/); assert.match(t, /역 · 양평군/); return p;
+  },
+  async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
+    const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
+    for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
+      const [a, b] = await p.evaluate(() => [$('#ctl').getBoundingClientRect().top, $('#topbar').getBoundingClientRect().bottom]); if (w > 320) assert.ok(a >= b, `${w}x${h}: ${a} < ${b}`);
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#topbar button')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((e) => e.dataset.act)), []); }
+    return p;
+  },
   async '망가진 저장값으로도 열린다'(o) {
     const p = await o({ state: { lv: { st: 9, zz: 1 }, fl: { price: 'x', py: [[3]], hh: null }, areas: [1, '없는구|없는동'], fav: { nope: 1 }, info: { nope: { yr: '15' } }, sort: 'constructor', last: { lat: 'a' } } });
     await p.waitForTimeout(800); for (const v of ['rank', 'fav', 'cond', 'home']) await tab(p, v === 'cond' ? 'home' : v); assert.equal(await p.evaluate(() => S.sort), 'score'); return p;

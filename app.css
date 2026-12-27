@@ -64,7 +64,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 #mapwrap{position:relative;flex:1;min-height:0;overflow:hidden;background:#E9EDEF}
 #map{position:absolute;inset:0}
 #nomap{position:absolute;inset:0;padding:120px 16px 16px;overflow:auto}
-#topbar{position:absolute;left:10px;right:10px;top:10px;z-index:5;border-radius:12px;background:#fff;box-shadow:0 2px 10px rgba(20,32,58,.18);overflow:hidden}
+#topbar{position:absolute;left:10px;right:10px;top:10px;z-index:6;border-radius:12px;background:#fff;box-shadow:0 2px 10px rgba(20,32,58,.18);overflow:hidden}
 #topbar .s{display:flex;align-items:center;min-height:46px;border-bottom:1px solid var(--line)}
 #topbar .s button{min-height:46px;border:0;background:none;text-align:left}
 #topbar .area{display:flex;align-items:center;gap:4px;padding:0 10px 0 12px;color:var(--navy);font-size:15px;font-weight:700;max-width:58%}
@@ -205,3 +205,5 @@ i.no{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:
 .cmp .dv{display:block;padding-bottom:8px}.btn.sm{width:100%;min-height:44px;padding:0 4px;margin-bottom:6px;font-size:13px}
 .wn{display:grid;grid-template-columns:88px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.wn b{overflow-wrap:anywhere}
 .dl th,.dl td{white-space:nowrap}.fld select{width:100%;height:48px;font-size:16px;color:var(--ink)}
+#ctl.wide{display:grid;grid-template-columns:44px 44px}#ctl.wide button:first-child:nth-last-child(odd){grid-column:span 2;width:88px}
+.dl{table-layout:auto}.dl td .sub{display:block}
