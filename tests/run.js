@@ -70,7 +70,7 @@ const T = {
   async '매물을 적으면 같은 넓이의 최근 실거래와 견준다'(o) {
     const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p); await pick3(p); await p.click('[data-act=ct][data-v="2"]'); await p.locator('text=적기').first().click();
     const won = await p.evaluate(() => typeOf(S.det, 84).slice(2).find((x) => !x[3])[1]); await p.fill('[data-in="i.p"]', String(won / 10000 * 1.1)); assert.match(await text(p, '#gap'), /넓이를 고르면/);
-    await p.selectOption('[data-in="i.m"]', '84'); assert.match(await text(p, '#gap'), /10% ?\) 높아요/); assert.match(await text(p, '#gap'), /20\d\d\.\d\d\.\d\d 계약/);
+    await p.fill('[data-in="i.a"]', '24'); await p.selectOption('[data-in="i.m"]', '84'); assert.deepEqual(await p.evaluate(() => [info(S.det).a, document.querySelector('[data-in="i.a"]').value]), ['', '']); await p.fill('[data-in="i.a"]', '33.8'); await p.selectOption('[data-in="i.m"]', '84'); assert.equal(await p.evaluate(() => info(S.det).a), '33.8'); assert.match(await text(p, '#gap'), /10% ?\) 높아요/); assert.match(await text(p, '#gap'), /20\d\d\.\d\d\.\d\d 계약/);
     await p.click('[data-act=close][aria-label=닫기].icon'); assert.match(await text(p, 'table'), /\+10%/);
     await p.reload(); await ready(p); assert.equal(await p.evaluate(() => Object.values(P.info)[0].m), '84'); return p;
   },

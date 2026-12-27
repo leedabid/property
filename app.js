@@ -1395,7 +1395,9 @@ document.addEventListener('input', (e) => {
   else if (k === 'dp' || k === 'da') { S[k] = dec(t); $('#sp').disabled = !parseFloat(S.dp); $('#per').textContent = perNote(S.top[S.pi]); }
   else if (k === 'dm') { S.dm = t.value; $('#per').textContent = perNote(S.top[S.pi]); }
   else if (k === 'i.memo') setInfo(S.det, { memo: t.value });
-  else if (k === 'i.m') { setInfo(S.det, { m: t.value }); $('#gap').innerHTML = gapB(AP.get(S.det)); }
+  else if (k === 'i.m') {   // 고른 넓이와 15% 넘게 다른 공급 평수는 전에 본 다른 매물의 것이라 지운다
+    const e = pyOf(+t.value), old = t.value && info(S.det).a && Math.abs(info(S.det).a - e) > e * .15; setInfo(S.det, { m: t.value, ...(old ? { a: '' } : {}) }); if (old) $('[data-in="i.a"]').value = '';
+    $('#gap').innerHTML = gapB(AP.get(S.det)); }
   else if (k.startsWith('i.')) { setInfo(S.det, { [k.slice(2)]: dec(t) }); if ($('#gap')) $('#gap').innerHTML = gapB(AP.get(S.det)); }
   else if (k === 'py') { const v = parseFloat(dec(t)); $('#m2').value = v ? (v * 3.305785).toFixed(1) : ''; }
   else if (k === 'm2') { const v = parseFloat(dec(t)); $('#py').value = v ? (v / 3.305785).toFixed(1) : ''; }
