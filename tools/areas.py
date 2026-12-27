@@ -125,7 +125,7 @@ def main(src, d):
         g = got.get('|'.join(k)); tot += sum(w.values())
         if not g: continue
         for a, n in w.items():
-            x = g['a'].get(str(a), {}); top = float(max(x, key=x.get, default=0)); s = [float(v) for v, c in x.items() if c >= .05 * sum(x.values()) or abs(float(v) - top) <= .03 * top]   # 드물고 동떨어진 값은 잘못 적힌 세대로 본다
+            x = g['a'].get(str(a), {}); top = float(max(x, key=x.get, default=0)); most = max(x.values(), default=0); s = [float(v) for v, c in x.items() if abs(float(v) - top) <= .03 * top or (c >= .05 * sum(x.values()) and not (c == 1 < most and abs(float(v) - top) > .12 * top))]   # 드물고 동떨어진 값, 한 세대만 크게 다른 값은 공용면적이 덜 적힌 세대로 본다
             if not s: continue
             ok += n
             for gu, i in at[f'{k[0][:4]}|{k[1]}|{k[2]}']:
