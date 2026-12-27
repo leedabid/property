@@ -105,7 +105,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
+const S = { view: 'home', ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -583,14 +583,15 @@ function drawLabels() {
     let small = 0;
     for (const r of see) {
       const { c, p } = r, sel = c.id === S.sel, bg = mark(r), i = info(c.id), out = r.out && !sel && !S.hill;   // 경사를 볼 때는 조건 밖 단지도 경사를 보여 준다
+      if (S.only && out) continue;
       const miss = !r.ask || S.hill ? '' : r.un.length > 2 ? '확인 필요' : r.ask + ' 모름', pt = i.p || !i.a ? priceT(c.id).replace('실거래 ', '') : '', w = (Math.max(Math.min(118, c.s.length * 12), miss.length * 10) + (S.hill ? 60 : bg ? 46 : 16)) * F, h = (pt ? 60 : 45) * F;
       const box = { l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y }, sw = (S.hill ? 24 : 17) * F, spot = { l: p.x - sw, r: p.x + sw, t: p.y - 27 * F, b: p.y };
       const full = sel || (!out && !placed.some((o) => over(box, o)));
-      const rw = (r.why.length * 5.5 + 8) * F, tip = { l: p.x - rw, r: p.x + rw, t: p.y - 27 * F, b: p.y }, tell = out && !placed.some((o) => over(tip, o));   // 자리가 있으면 × 대신 빠진 까닭을 적는다
+      const nm = z <= 3 ? c.s : '', rw = Math.max(r.why.length * 5.5 + 8, Math.min(59, nm.length * 6) + 8) * F, tip = { l: p.x - rw, r: p.x + rw, t: p.y - (nm ? 43 : 27) * F, b: p.y }, tell = out && !placed.some((o) => over(tip, o));   // 자리가 있으면 × 대신 빠진 까닭을 적는다
       placed.push(full ? box : tell ? tip : spot);
       let cls, html;
       if (full) { cls = 'lb' + (sel ? ' sel' : ''); html = `<span class="c">${bg ? `<span class="sc ${bg[1]}">${bg[0]}</span>` : ''}<span class="x"><b>${esc(c.s)}</b>${miss ? `<u>${esc(miss)}</u>` : esc(basic(c))}${pt ? `<em>${esc(pt)}</em>` : ''}</span></span>`; }
-      else if (out) { cls = 'lb out'; html = `<span class="c">${tell ? esc(r.why) : '×'}</span>`; }
+      else if (out) { cls = 'lb out'; html = `<span class="c">${tell ? (nm ? `<b>${esc(nm)}</b>` : '') + esc(r.why) : '×'}</span>`; }
       else { small++; cls = 'lb ' + (bg ? 'small' : 'dot'); html = `<span class="c">${bg ? `<span class="sc ${bg[1]}">${bg[0]}</span>` : ''}</span>`; }
       if (S.hill && r.out && !sel) cls += ' fade'; else if (r.ask && !S.hill) cls += ' ask';
       put(c.id, c.lat, c.lng, cls, html, `${c.n} ${basic(c)}${S.hill ? ` 경사 ${c.sl}%` : ''}${r.out ? ` 조건 밖, ${r.why}` : (r.s !== null ? ` ${r.s}점` : '') + (r.ask ? ` 확인 필요, ${r.ask} 모름` : '')}`, sel ? 9 : full ? 5 : tell ? 2 : out ? 1 : 3, 'lab', c.id);
@@ -677,7 +678,7 @@ function drawMap() {
   const pk = picks(), A = areaOf(S.area), t = S.pick ? `<div class="s"><b class="grow" style="padding-left:14px;font-size:16px">관심지역 고르기</b><button class="find" style="flex:none" data-act="find">${ic(I.search, 18)}이름으로 찾기</button><button class="icon" data-act="nopick" aria-label="고르기 닫기">${ic(I.x, 20)}</button></div>` : `<div class="s"><button class="area" data-act="${pk.length ? 'areas' : 'reg'}"><span>${esc(pk.length > 1 ? `관심지역 ${pk.length}곳` : pk.length ? areaOf(pk[0]).n : A ? A.n : '지역 고르기')}</span>${ic(I.down, 16)}</button><button class="find" data-act="find">${ic(I.search, 18)}동, 역, 아파트 찾기</button></div>${cbar()}${!K.map ? '' : S.hill ? hillKey() : !P.seenKey && tier() === 'apt' && nCond() ? markKey() : ''}`;
   const tb = $('#topbar'); tb.hidden = !!S.pin; if (tb.h !== t) tb.innerHTML = tb.h = t;
   $('#ctl').hidden = !K.on;
-  const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>${!S.hill && P.seenKey && nCond() ? '<button data-act="key1" aria-label="이름표 색 설명">설명</button>' : ''}`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
+  const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>${!S.hill && nCond() && K.map && tier() === 'apt' ? `<button class="two" data-act="only" aria-pressed="${S.only}">맞는<br>곳만</button>` : ''}${!S.hill && P.seenKey && nCond() ? '<button data-act="key1" aria-label="이름표 색 설명">설명</button>' : ''}`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
   if ($('#ctl').h !== ch) $('#ctl').innerHTML = $('#ctl').h = ch;
   if (K.map) drawLabels();
   const h = S.pick ? pickPanel() : panel(A), p = $('#panel'); p.classList.toggle('pick', S.pick);
@@ -726,7 +727,7 @@ function panel(A) {
   if (!nCond()) return `<b class="t">${esc(A.n)} · 단지 ${A.k}곳</b><span class="sub">조건을 고르면 점수로 추천해 드려요.</span><button class="btn pri" style="min-height:42px" data-act="view" data-v="cond">조건 고르기</button>`;
   const rs = inArea(S.area).map(evalC), wait = rs.filter((r) => r.wait).length, lost = rs.some((r) => r.n + r.wait < r.N), ok = rs.filter(fits), ask = rs.filter((r) => r.ask && !r.hold).length;
   if (wait) return `<b class="t">${esc(A.n)} 점수를 매기는 중이에요</b><div class="bar"><i style="width:${Math.round(100 * (rs.length - wait) / rs.length)}%;background:var(--navy)"></i></div><span class="sub">${rs.length}곳 중 ${rs.length - wait}곳 끝. 기다리는 동안 단지를 눌러 볼 수 있어요.</span>`;
-  return `<b class="t">${esc(A.n)} · 조건에 맞는 단지 ${ok.length}곳${ask ? ` · 확인 필요 ${ask}곳` : ''}</b>${(P.fl.price || P.fl.py) && trLost([A.g]) ? '<div class="warn" style="padding:0 6px 0 12px"><span>실거래가를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retr">다시 받기</button></div>' : lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${!ok.length && !picks().length ? '어떤 조건 때문인지, 가까운 어디에 있는지 찾아 드려요.' : ask ? '점선 이름표(?)는 자료가 없어 조건에 맞는지 모르는 곳이에요.' : drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '지역 빼기' : '+ 지역 담기'}</button>${rankB(!ok.length && !picks().length)}</div>`;
+  return `<b class="t">${esc(A.n)} · 조건에 맞는 단지 ${ok.length}곳${ask ? ` · 확인 필요 ${ask}곳` : ''}</b>${(P.fl.price || P.fl.py) && trLost([A.g]) ? '<div class="warn" style="padding:0 6px 0 12px"><span>실거래가를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retr">다시 받기</button></div>' : lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${S.only ? '조건에 안 맞는 단지는 지도에서 숨겼어요.' : !ok.length && !picks().length ? '어떤 조건 때문인지, 가까운 어디에 있는지 찾아 드려요.' : ask ? '점선 이름표(?)는 자료가 없어 조건에 맞는지 모르는 곳이에요.' : drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '지역 빼기' : '+ 지역 담기'}</button>${rankB(!ok.length && !picks().length)}</div>`;
 }
 
 const endT = (k, v) => ({ s: v + '%', w: v + 'km' }[D[k].k] || m(v));
@@ -1105,10 +1106,22 @@ function vDeals(tr) {
   };
   return `<div class="col" style="gap:0"><h2>최근 실거래가</h2>${l.map(row).join('')}<span class="sub" style="padding-top:8px">국토교통부 실거래가, ${esc(TX.at)}에 받음. 추천과 가격 조건은 가운데값으로 계산해요. 계약 후 30일 안에 신고하므로 최근 계약은 늦게 나올 수 있어요.</span></div>`;
 }
+/* 한눈에 보기: 고른 조건과 상관없이 담긴 자료만으로 좋은 점과 살펴볼 점을 짧게 적는다. 점수 75 이상이면 좋은 점, 40 아래면 살펴볼 점 */
+function glance(c) {
+  const good = [], bad = [], put = (k, g, b) => { const s = score(c, k); if (s >= 75) good.push(g); else if (s < 40) bad.push(b); };
+  put('st', `역 가까움 ${m(c.st)}`, `역까지 ${m(c.st)}`); put('sc', `초등학교 가까움 ${m(c.sc)}`, `초등학교까지 ${m(c.sc)}`); put('pk', c.pk ? `공원 가까움 ${m(c.pk)}` : '바로 옆이 공원', `공원까지 ${m(c.pk)}`);
+  put('qu', `큰길에서 떨어짐 ${m(c.qu)}`, `${c.quK ? '지상 철길' : '큰길'}까지 ${m(c.qu)}`);
+  const h = hill(c)[0], hh = hhOf(c), old = yrOf(c) ? YR - yrOf(c) : -1;
+  if (h === 'h1') good.push(`거의 평지 ${c.sl}%`); else if (h === 'h3') bad.push(`언덕 ${c.sl}%`);
+  if (hh >= 1000) good.push(`큰 단지 ${hh.toLocaleString()}세대`); else if (hh && hh < 150) bad.push(`작은 단지 ${hh}세대`);
+  if (old >= 0 && old <= 10) good.push(`지은 지 ${old ? old + '년' : '1년 안'}`); else if (old >= 30) bad.push(`지은 지 ${old}년`);
+  const row = (t, l, k) => (l.length ? `<div class="gl"><b>${t}</b><span class="tags">${l.map((x) => `<span class="tag${k}">${esc(x)}</span>`).join('')}</span></div>` : '');
+  return good.length + bad.length ? `<div class="box" style="gap:8px">${row('좋은 점', good, '')}${row('살펴볼 점', bad, ' no')}</div>` : '';
+}
 function oDetail() {
   const c = AP.get(S.det), r = evalC(c), i = info(c.id), bg = badge(r) || ['-', 't0'], A = areaOf(c.area); let h = '';
   if (S.tab === 0) {
-    h = `<b>${r.out ? '조건 밖: ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 가격·정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
+    h = glance(c) + `<b>${r.out ? '조건 밖: ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 가격·정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
       + `<p class="sub" style="padding-top:12px;border-top:1px solid var(--line)">거리는 모두 직선거리입니다. 실제로 걷는 길은 길찾기로 확인해 주세요.</p>`;
   } else if (S.tab === 1) {
     const f = (t, v, s) => `<div class="fact"><span class="sub">${t}</span><span><b>${esc(v)}</b>${s ? `<br><span class="sub">${esc(s)}</span>` : ''}</span></div>`, hh = hhOf(c), yr = yrOf(c);
@@ -1187,6 +1200,7 @@ const ACT = {
   cdong: (a) => goArea(a),
   zin: () => { K.aim = null; K.map.setLevel(K.map.getLevel() - 1, { animate: true }); }, zout: () => { K.aim = null; K.map.setLevel(K.map.getLevel() + 1, { animate: true }); },
   sky: () => { S.sky = !S.sky; K.map.setMapTypeId(S.sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); drawMap(); },
+  only: () => { S.only = !S.only; drawMap(); },
   hill: () => { S.hill = !S.hill; const t = kakao.maps.MapTypeId.TERRAIN; S.hill ? K.map.addOverlayMapTypeId(t) : K.map.removeOverlayMapTypeId(t); drawMap(); },
   here: () => { const add = !!S.ask; if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => { const o = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!add) goTo(o.lat, o.lng, 4); else if (S.ask) askAt(o); }, () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
   bud: () => { S.over = 'bud'; drawOver(); }, ltv: (v) => { S.bud.l = +v; drawOver(); },

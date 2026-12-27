@@ -95,6 +95,16 @@ const T = {
     const p = await o({ state: base() }); await ready(p); await tab(p, 'rank'); await p.evaluate(() => { pickDrop([picks()[0]]); ACT.price(); }); assert.equal(await p.evaluate(() => S.view), 'price');
     await p.click('[data-act=undo]'); await p.waitForSelector('.card'); assert.equal(await p.evaluate(() => S.view), 'rank'); return p;
   },
+  async '지도에서 맞는 곳만 보기: 조건 밖 이름표만 숨긴다'(o) {
+    const p = await o({ state: base({ fl: { price: [0, 12], py: 0, hh: [300, 0], yr: 0 } }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForSelector('.lb.out');
+    const n = () => p.evaluate(() => [document.querySelectorAll('.lb.out').length, document.querySelectorAll('.lb:not(.out)').length]), a = await n();
+    await p.click('[data-act=only]'); const b = await n(); assert.equal(b[0], 0); assert.ok(b[1] >= a[1]); await p.click('[data-act=only]'); assert.deepEqual(await n(), a); return p;
+  },
+  async '한눈에 보기: 자료와 어긋나지 않는다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    const bad = await p.evaluate(() => [...AP.values()].filter((c) => { const h = glance(c), [g, w = ''] = h.split('살펴볼 점'); return /undefined|NaN|null/.test(h) || (g.includes('거의 평지') && c.sl > 3) || (w.includes('언덕') && c.sl <= 6) || (g.includes('역 가까움') && c.st > 700) || (w.includes('역까지') && c.st < 900); }).map((c) => c.n));
+    assert.deepEqual(bad, []); await tab(p, 'rank'); await p.click('.card'); assert.match(await text(p, '.sheet'), /좋은 점/); return p;
+  },
   async '망가진 저장값으로도 열린다'(o) {
     const p = await o({ state: { lv: { st: 9, zz: 1 }, fl: { price: 'x', py: [[3]], hh: null }, areas: [1, '없는구|없는동'], fav: { nope: 1 }, info: { nope: { yr: '15' } }, sort: 'constructor', last: { lat: 'a' } } });
     await p.waitForTimeout(800); for (const v of ['rank', 'fav', 'cond', 'home']) await tab(p, v === 'cond' ? 'home' : v); assert.equal(await p.evaluate(() => S.sort), 'score'); return p;
