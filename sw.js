@@ -9,7 +9,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const c = await caches.open(C);
     if (v) { const hit = await c.match(e.request); if (hit) return hit; }
-    try {
+    const net = (async () => {
       const r = await fetch(e.request, v ? {} : { cache: 'no-cache' });
       if (r.ok) {
         const copy = r.clone();
@@ -19,6 +19,11 @@ self.addEventListener('fetch', (e) => {
         })());
       }
       return r;
-    } catch (err) { const hit = await c.match(e.request); if (hit) return hit; throw err; }
+    })();
+    /* 연결이 느리면 4초만 기다리고 보관본으로 먼저 연다. 새 파일은 뒤에서 마저 받아 다음에 쓴다 */
+    const old = v ? null : await c.match(e.request);
+    if (!old) return net;
+    e.waitUntil(net.catch(() => {}));
+    return Promise.race([net.then((r) => (r.ok ? r : old), () => old), new Promise((ok) => setTimeout(ok, 4000, old))]);
   })());
 });
