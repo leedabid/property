@@ -6,9 +6,8 @@
      https://www.data.go.kr/data/15106861/fileData.do
 출력: data/index.json, data/search.json, data/<구코드>.json
 """
-import sys, os, re, json, math, hashlib, collections, datetime
+import sys, os, re, json, math, hashlib, collections, datetime, pickle
 import numpy as np, shapely, pyarrow.parquet as pq, pyarrow.compute as pc
-from shapely import ops
 
 W, OUT = sys.argv[1], sys.argv[2]
 RELEASE = '2026-12-16.0'
@@ -175,46 +174,18 @@ for i, c in enumerate(cand):
     dong.append(nm(dv[j[np.argmin(shapely.distance(metric(dpt[j]), metric(P[i:i + 1])[0]))]]) if len(j) else '기타')
 MG, MP = metric(G), metric(P); N = len(cand); print('단지', N)
 
-# ---------- 거리 ----------
-def nearest(src, geoms):
-    t = shapely.STRtree(geoms); (a, b), d = t.query_nearest(src, return_distance=True, all_matches=False)
-    r = np.empty(len(src), int); q = np.empty(len(src)); r[a] = b; q[a] = d; return r, q
-inf = table('inf'); pl = table('pl', ['geometry', 'names', 'basic_category', 'operating_status'])
-st = [x for x in inf if x['class'] in ('subway_station', 'railway_station', 'railway_halt') and nm(x) and not re.search('예정|신호|화물|폐|기지', nm(x))]
-sg = metric(shapely.point_on_surface(geo(st)))
-si, sd = nearest(MP, sg)
-bs = [x for x in inf if x['class'] == 'bus_stop']
-_, bd = nearest(MP, metric(shapely.point_on_surface(geo(bs))))
-sch = [(nm(x), x) for x in lu if x['class'] == 'school' and re.search('초등학교', nm(x)) and not re.search('예정|폐교', nm(x))]
-sx = metric(geo([x for _, x in sch])); names = [n for n, _ in sch]
-extra = [x for x in pl if nm(x).endswith('초등학교') and x['operating_status'] != 'permanently_closed']
-eg = metric(geo(extra)); _, ed = nearest(eg, sx)
-add = [i for i in range(len(extra)) if ed[i] > 400]     # 지도에 없는 학교만 보탬
-sx = np.concatenate([sx, eg[add]]); names += [nm(extra[i]) for i in add]
-ci, cd = nearest(MP, sx)
-pk = [x for x in lu if x['class'] == 'park']; pg = metric(geo(pk)); pa = shapely.area(pg)
-ok = pa >= 1000; pk = [x for x, o in zip(pk, ok) if o]; pg, pa = pg[ok], pa[ok]
-pi, pd = nearest(MG, pg); _, big = nearest(MG, pg[pa >= 50000])
-print('역', len(st), '초등', len(names), '(보탬', len(add), ') 버스', len(bs), '공원', len(pk))
+# ---------- 거리와 경사 (tools/around.py) ----------
+from around import Around, stn
+MG, MP = metric(G), metric(P); N = len(cand); print('단지', N)
+A = Around(W); A.measure(MG, MP)
 
-seg = table('seg', ['geometry', 'subtype', 'class', 'road_flags', 'rail_flags', 'names'], ['motorway', 'trunk', 'primary', 'standard_gauge', 'subway', 'light_rail', 'monorail'])
-lines, kind = [], []
-for x, g in zip(seg, metric(shapely.from_wkb([x['geometry'] for x in seg]))):
-    hid = []
-    for f in (x['road_flags'] or []) + (x['rail_flags'] or []):
-        if {'is_tunnel', 'is_covered', 'is_abandoned', 'is_disused', 'is_under_construction'} & set(f['values'] or []): hid.append(f['between'] or [0, 1])
-    p, parts = 0, []
-    for s, e in sorted(hid):
-        if s > p: parts.append((p, s))
-        p = max(p, e)
-    if p < 1: parts.append((p, 1))
-    for s, e in parts:
-        lines.append(g if (s, e) == (0, 1) else ops.substring(g, s, e, normalized=True)); kind.append(0 if x['subtype'] == 'road' else 1)
-qi, qd = nearest(MG, np.array(lines))
-
-# ---------- 경사: 단지 안팎 길의 평균 경사 (tools/slope.py) ----------
-from slope import slopes
-slope = slopes(W, MG, KX, KY, 127, LAT0)
+# 지도에 건물만 있고 이름이 없어 빠진 단지는 tools/add_missing.py 가 정부 단지 목록으로 찾는다. 그때 쓸 단지 경계와 아파트 동을 남긴다
+own_ = np.full(len(bl), -1)
+for i, c in enumerate(cand): own_[c['b']] = i
+a, b = shapely.STRtree(G).query(bp, predicate='within'); own_[a] = b
+lots = [next(iter(own.get(i, [])), -1) for i in range(len(bl))]
+villa = [any(BAD.search(clean(nm(res[r]))) and '아파트' not in nm(res[r]) for r in own.get(i, [])) for i in range(len(bl))]
+pickle.dump(dict(ids=[c['id'] for c in cand], g=shapely.to_wkb(G), bid=[osm_id(x) for x in bl], bg=shapely.to_wkb(bg), own=own_, lot=np.array(lots), villa=np.array(villa)), open(f'{W}/shape.pkl', 'wb'))
 
 # ---------- 세대수·준공연도 (있을 때만) ----------
 info, link = {}, {}; rebdate = ''
@@ -236,7 +207,6 @@ os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
     if f.endswith('.json') and not f.endswith('.b.json'): os.remove(f'{OUT}/{f}')
 idx, search, allrows = [], [], []
-stn = lambda n: n if n.endswith('역') else re.sub(r'\s*\(.*\)$', '', n) + '역'
 for k, g in enumerate(gus):
     code = ('s' if g['sido'] == '서울' else 'g') + f'{k:02d}'
     me = np.where(gi == k)[0]; dn = sorted({dong[i] for i in me})
@@ -244,9 +214,7 @@ for k, g in enumerate(gus):
     for i in sorted(me, key=lambda i: cand[i]['n']):
         c = cand[i]; hh, yr = info.get(i, (0, year(c['tag'])))
         d = dn.index(dong[i])
-        rows.append([c['id'], c['n'], round(P[i].y, 5), round(P[i].x, 5), d, len(c['b']), hh, yr,
-                     stn(nm(st[si[i]])), int(sd[i]), int(bd[i]), re.sub('^서울(?=.+초)', '', names[ci[i]]), int(cd[i]),
-                     nm(pk[pi[i]]) or '공원', int(pd[i]), int(big[i] <= 800), int(qd[i]), kind[qi[i]], round(float(slope[i]), 1)])
+        rows.append([c['id'], c['n'], round(P[i].y, 5), round(P[i].x, 5), d, len(c['b']), hh, yr, *A.row(i)])
         search.append([c['n'], c['id'], k, d])
     allrows.append(rows); b = g['g'].bounds
     dd = []
@@ -262,7 +230,7 @@ if link:                                             # tools/prices.py 가 실�
     json.dump({('s' if gus[k]['sido'] == '서울' else 'g') + f'{k:02d}': {cand[i]['id']: [cand[i]['n'], *link[i]] for i in sorted(link) if gi[i] == k} for k in range(len(gus))},
               open(f'{OUT}/link.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 stations = []                                        # 이름이 같아도 1km 넘게 떨어졌으면 다른 역이다 (서울 양평역과 양평군 양평역)
-for x, p, q in zip(st, shapely.point_on_surface(geo(st)), sg):
+for x, p, q in zip(A.st, shapely.point_on_surface(geo(A.st)), A.sg):
     n = stn(nm(x))
     if any(shapely.contains(g['g'], p) for g in gus) and not any(n == a and shapely.distance(q, c) < 1000 for a, _, c in stations): stations.append((n, [round(p.y, 5), round(p.x, 5)], q))
 ver = datetime.date.today().strftime('%Y%m%d') + '-' + hashlib.sha1(json.dumps([idx, search, allrows], ensure_ascii=False).encode()).hexdigest()[:6]

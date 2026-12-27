@@ -166,6 +166,11 @@ const T = {
     await tab(p, 'rank'); await p.waitForTimeout(400); assert.match(await text(p), /시설 개수를 못 받았어요/); await p.evaluate(() => { window.__fail = false; }); await p.click('[data-act=retry]');
     await p.waitForFunction(() => !ranking().all.some((r) => r.wait || r.n < r.N), null, { timeout: 10000 }); return p;
   },
+  async '지도에 이름이 없던 단지도 나온다 (남성역 두산위브트레지움)'(o) {
+    const p = await o({ state: base({ lv: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, areas: ['동작구|사당3동'] }), key: 1 }); await ready(p);
+    const c = await p.evaluate(() => { const r = pool().find((x) => /두산위브\s?트레지움/.test(x.n)); return r && { hh: r.hh, yr: r.yr, la: r.la ?? r.lat, ln: r.ln ?? r.lng }; });
+    assert.ok(c, '사당3동에 없음'); assert.equal(c.hh, 451); assert.equal(c.yr, 2011); return p;
+  },
   async '서비스 워커: 연결이 느리면 보관본으로 연다'(o) {
     const p = await o(); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(500);
     await o.slow(true); const t = Date.now(); try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 20000 }); await p.waitForSelector('#nav button', { timeout: 10000 }); } finally { await o.slow(false); }
