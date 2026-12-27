@@ -12,7 +12,7 @@ import prices
 from match_reb import names, norm
 
 URL = 'https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo'
-LIMIT, PAGES, SEEN = int(os.environ.get('AREA_MIN', 45)) * 60, 8, 2      # 받는 시간(초), 단지마다 받을 쪽 수, 전용면적마다 볼 세대 수
+LIMIT, PAGES, SEEN = int(os.environ.get('AREA_MIN', 100)) * 60, 8, 2      # 받는 시간(초), 단지마다 받을 쪽 수, 전용면적마다 볼 세대 수
 HOME = re.compile('계단|복도|벽체|벽|승강기|승강로|엘리베이|엘레베이|ELEV|E/V|홀|현관|코아|코어')
 REST = re.compile('대피|주차|관리|기계|전기|경비|노인|경로|펌프|보일러|창고|부대|복리|주민|커뮤니티|어린이|보육|놀이방|운동|휘트니스|헬스|도서|문고|회의|방재|발전|저수|물탱크|정화조|화장실|변소|통신|MDF|지하실|지하층|지하|쓰레기|재활용|상가|근린|기타공용')
 
@@ -43,10 +43,10 @@ def page(key, k, n):
     code, bj, jibun = k; mt = jibun.startswith('산'); bun, _, ji = jibun.lstrip('산').strip().partition('-')
     if not bun.isdigit() or (ji and not ji.isdigit()): return [], 0
     q = f'{URL}?serviceKey={key}&_type=json&numOfRows=100&pageNo={n}&sigunguCd={code}&bjdongCd={bj}&platGbCd={int(mt)}&bun={int(bun):04d}&ji={int(ji or 0):04d}'
-    for t in range(6):                                               # 빈 응답과 끊김이 잦다
+    for t in range(6):                                               # 빈 응답과 끊김이 잦다. 될 때는 2초면 오므로 오래 기다리지 않고 다시 묻는다
         body = b''
         try:
-            with urllib.request.urlopen(q, timeout=25) as r: body = r.read()
+            with urllib.request.urlopen(q, timeout=6) as r: body = r.read()
         except urllib.error.HTTPError as e: body = e.read()
         except Exception: pass
         if b'LIMITED_NUMBER' in body: raise Stop('하루 요청 한도를 다 썼어요')
@@ -54,7 +54,7 @@ def page(key, k, n):
         try:
             b = json.loads(body)['response']['body']; it = b['items']['item'] if b.get('items') else []
             return (it if isinstance(it, list) else [it]), int(b['totalCount'])
-        except Exception: time.sleep(1 + t)
+        except Exception: time.sleep(.5 + t / 2)
     return None
 
 def codes(key, want, have, raw):
@@ -101,8 +101,9 @@ def main(src, d):
         if not g: return True
         if not g['a'] and g['odd'] >= 20: return False               # 대장에 주거공용이 따로 안 적힌 단지
         return g['n'] < min(PAGES, -(-g['t'] // 100)) and any(sum(g['a'].get(str(a), {}).values()) < SEEN for a in want[k])
-    def one(k):
-        while lack(k) and not stop and time.monotonic() - t0 < LIMIT:
+    def one(j):
+        k, deep = j
+        while lack(k) and got.get('|'.join(k), dict(n=0))['n'] < deep and not stop and time.monotonic() - t0 < LIMIT:
             g = got.get('|'.join(k)) or dict(n=0, t=0, a={}, odd=0); n = g['n'] + 1
             try: r = page(key, (k[0], bj[f'{k[0]}|{k[1]}'], k[2]), n)
             except Stop as e: stop.append(str(e)); return
@@ -116,8 +117,7 @@ def main(src, d):
             g['n'], g['t'] = n, total
             with lock: got['|'.join(k)] = g
     todo = [k for k in want if lack(k) and f'{k[0]}|{k[1]}' in bj]; todo.sort(key=lambda k: (k[0][0] != '1', -sum(want[k].values())))   # 서울부터, 거래가 많은 단지부터
-    if os.environ.get('AREA_ONLY'): todo = todo[::max(1, len(todo) // int(os.environ['AREA_ONLY']))]
-    with ThreadPoolExecutor(8) as ex: list(ex.map(one, todo))
+    with ThreadPoolExecutor(8) as ex: list(ex.map(one, [(k, n) for n in range(1, PAGES + 1) for k in todo]))   # 모든 단지를 한 쪽씩 먼저 보고, 덜 찾은 곳을 더 본다
     os.makedirs(f'{d}/a', exist_ok=True); json.dump(st, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
     out = {gu: {} for gu in link}; ok = tot = 0
     for k, w in want.items():

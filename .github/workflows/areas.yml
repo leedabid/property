@@ -1,7 +1,7 @@
 name: 공급면적 찾기
 on:
   schedule:
-    - cron: '43 5,11,20 * * *'     # 정부 하루 요청 한도와 느린 응답 때문에 여러 번에 나눠 채운다. 다 채우면 새로 거래된 면적만 찾고 금방 끝난다
+    - cron: '43 1,5,9,13,21 * * *'     # 정부 하루 요청 한도와 느린 응답 때문에 여러 번에 나눠 채운다. 다 채우면 새로 거래된 면적만 찾고 금방 끝난다
   workflow_dispatch:
   push:
     paths: [tools/areas.py, .github/workflows/areas.yml]
@@ -12,7 +12,7 @@ jobs:
   areas:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - name: 실거래가와 지난 결과 가져오기
