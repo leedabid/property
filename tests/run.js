@@ -67,6 +67,21 @@ const T = {
     await p.waitForFunction(() => IX && !poolMiss().length); await tab(p, 'rank'); await p.click('[data-act=scope][data-v=all]'); assert.equal(await p.evaluate(() => document.activeElement.dataset.act), 'scope');
     go(); await ready(p); assert.match(await text(p), /실거래 \d/); return p;
   },
+  async '예산 계산: 한도를 지키고 가격 조건에 넣는다'(o) {
+    const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p);
+    const g = (x) => p.evaluate((v) => { const b = budget({ r: '4', y: '30', l: 40, m: '', ...v }); return b && [b.p, +b.loan.toFixed(1)]; }, x);
+    assert.deepEqual(await g({ c: '4' }), [4, 0]);                                 // 대출 없음
+    assert.deepEqual(await g({ c: '3', m: '1000' }), [5, 2]);                      // 집값의 40%
+    assert.deepEqual(await g({ c: '9', m: '1000' }), [15, 6]); assert.deepEqual(await g({ c: '10', m: '1000' }), [15, 5]);   // 15억을 넘으면 한도가 4억으로 준다
+    assert.deepEqual(await g({ c: '5', m: '100' }), [7, 2]);                       // 월 100만, 4%, 30년이면 약 2.09억
+    assert.equal(await g({ c: '' }), null); assert.equal(await g({ c: '3', y: '0' }), null);
+    await p.evaluate(() => ask(2)); await p.click('text=내 예산을 잘 모르겠어요'); await p.fill('[data-in=bud][data-k=c]', '6'); await p.fill('[data-in=bud][data-k=m]', '200'); await p.click('#budok');
+    assert.match(await text(p), /맞는 단지/); assert.match(await p.evaluate(() => houseL().join()), /^\d+(\.\d)?억 이하$/); assert.equal(await p.evaluate(() => S.view + S.over), 'ask'); return p;
+  },
+  async '가격을 확인하던 중에 지역을 되돌려도 멈추지 않는다'(o) {
+    const p = await o({ state: base() }); await ready(p); await tab(p, 'rank'); await p.evaluate(() => { pickDrop([picks()[0]]); ACT.price(); }); assert.equal(await p.evaluate(() => S.view), 'price');
+    await p.click('[data-act=undo]'); await p.waitForSelector('.card'); assert.equal(await p.evaluate(() => S.view), 'rank'); return p;
+  },
   async '망가진 저장값으로도 열린다'(o) {
     const p = await o({ state: { lv: { st: 9, zz: 1 }, fl: { price: 'x', py: [[3]], hh: null }, areas: [1, '없는구|없는동'], fav: { nope: 1 }, info: { nope: { yr: '15' } }, sort: 'constructor', last: { lat: 'a' } } });
     await p.waitForTimeout(800); for (const v of ['rank', 'fav', 'cond', 'home']) await tab(p, v === 'cond' ? 'home' : v); assert.equal(await p.evaluate(() => S.sort), 'score'); return p;

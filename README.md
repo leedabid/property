@@ -13,7 +13,7 @@
 - `tools/match_more.py`: 한국부동산원 자료에 못 붙인 단지를 이웃 단지의 법정동으로 한 번 더 찾음. `--write` 없이 돌리면 정확도만 잼
 - `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 더 찾는 곳이 없을 때까지(두 번쯤) 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
 - `tools/`: 자료를 다시 만드는 스크립트
-- `tests/`: 앱을 폰 크기 브라우저로 열어 끝까지 눌러 보는 시험. `git fetch origin prices && node tests/run.js` (Playwright 필요). 카카오맵은 흉내 낸 것이라 실제 지도는 폰에서 확인해야 함
+- `tests/`: 앱을 폰 크기 브라우저로 열어 끝까지 눌러 보는 시험. `git fetch origin prices && node tests/run.js` (Playwright 필요), 아무렇게나 눌러 보는 시험은 `node tests/monkey.js`. 카카오맵은 흉내 낸 것이라 실제 지도는 폰에서 확인해야 함
 
 ## 자료 다시 만들기
 

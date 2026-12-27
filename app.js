@@ -634,6 +634,7 @@ const backTo = (v) => (SCR[v] && SCR[v].k === scrKey() ? SCR[v] : null);
 function drawScreen() {
   const map = S.view === 'map'; $('#mapview').hidden = !map; $('#screen').hidden = map;
   if (map) return;
+  if (S.view === 'price' && !S.top) { S.view = 'rank'; drawNav(); }      // 가격을 확인하던 중에 지역이나 조건이 바뀌면 확인할 목록이 없어진다
   const e = $('#screen'), b = e.querySelector('.body'), fk = focusKey(e), keep = b && e.dataset.v === S.view ? b.scrollTop : (backTo(S.view) || { y: 0 }).y;
   e.innerHTML = { home: vHome, ask: vAsk, cond: vCond, rank: vRank, price: vPrice, fav: vFav, tools: vTools }[S.view]();
   e.dataset.v = S.view; const n = e.querySelector('.body'); if (n) n.scrollTop = keep;
@@ -717,9 +718,38 @@ const endT = (k, v) => ({ s: v + '%', w: v + 'km' }[D[k].k] || m(v));
 /* 점 두 개로 평수 범위를 정한다. 버튼으로 떨어진 구간을 함께 고르면 막대도 나뉘어 보인다 */
 const pyEnds = () => { const l = P.fl.py; return l ? [Math.min(l[0][0], PYM), Math.min(l[l.length - 1][1] - (l[l.length - 1][1] >= INF ? 0 : 1), PYM)] : [0, PYM]; };
 const pyBar = () => (P.fl.py || [[0, INF]]).map(([a, b]) => { const e = b >= INF ? PYM : b - 1; return `<i class="${P.fl.py ? 'on' : ''}" style="left:${a / PYM * 100}%;right:${100 - Math.max(e, a) / PYM * 100}%"></i>`; }).join('');
+/* 내 예산 계산: 가진 돈, 매달 갚을 돈으로 살 수 있는 가장 비싼 집값을 찾는다. 적은 금액은 저장하지 않는다.
+   집값별 대출 한도와 LTV 는 금융위원회 설명(2026-08-14, korea.kr newsId=148970085) 기준. 바뀌면 여기만 고친다 */
+const LOAN = { at: '2026년 8월', cap: (p) => (p <= 15 ? 6 : p <= 25 ? 4 : 2), ltv: [40, 70] };
+S.bud = { c: '', m: '', r: '4.5', y: '30', l: 40 };
+function budget({ c, m: pay, r, y, l }) {
+  const cash = parseFloat(c) || 0, mon = parseFloat(pay) || 0, i = parseFloat(r) / 1200, n = Math.round(parseFloat(y) * 12);
+  if (!(cash > 0) || !(i >= 0) || !(n > 0)) return null;
+  const can = (mon / 10000) * (i ? (1 - (1 + i) ** -n) / i : n), lim = (p) => Math.min(can, LOAN.cap(p), p * l / 100);
+  let p = 0; for (let x = 1; x <= 5000; x++) { if (x / 10 - lim(x / 10) > cash + 1e-9) break; p = x / 10; }      // 필요한 내 돈은 집값이 오를수록 늘기만 하므로 처음 넘는 곳에서 멈춘다
+  if (!p) return null;
+  const loan = Math.max(0, p - cash), next = p + .1;
+  return { p, loan, pay: loan * 10000 * (i ? i / (1 - (1 + i) ** -n) : 1 / n), why: can <= Math.min(LOAN.cap(next), next * l / 100) ? '매달 갚을 돈' : LOAN.cap(next) <= next * l / 100 ? '집값별 대출 한도' : '집값의 ' + l + '% 한도' };
+}
+function budT() {
+  const b = budget(S.bud); if (!b) return '<span class="sub">가진 돈과 매달 갚을 수 있는 돈을 적으면 계산해요.</span>';
+  return `<span class="sub">살 수 있는 집값</span><b style="font-size:24px;color:var(--navy)">약 ${b.p}억까지</b><span>${b.loan > 0 ? `대출 ${+b.loan.toFixed(1)}억, 매달 약 ${Math.round(b.pay).toLocaleString()}만 원` : '대출 없이 살 수 있는 금액이에요'}</span>${b.loan > 0 ? `<span class="sub">${b.why}에 맞춘 금액이에요.</span>` : ''}`;
+}
+function oBud() {
+  const b = S.bud, f = (k, t, ph) => `<label class="fld">${t}<input inputmode="decimal" data-in="bud" data-k="${k}" value="${esc(b[k])}" placeholder="${ph}"></label>`;
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="내 예산 계산"><div class="row" style="padding:12px 6px 8px 16px"><h2 class="grow" style="font-size:19px">내 예산 계산</h2>${closeB}</div><div class="body" style="padding-top:4px"><div class="g2">${f('c', '집 사는 데 쓸 내 돈 (억)', '예: 4')}${f('m', '매달 갚을 수 있는 돈 (만 원)', '예: 200')}${f('r', '대출 이자 (연 %)', '예: 4.5')}${f('y', '갚는 기간 (년)', '예: 30')}</div>
+<div class="col" style="gap:6px"><span class="sub">집값에서 빌릴 수 있는 비율</span><div class="g2">${LOAN.ltv.map((x) => `<button class="opt" data-act="ltv" data-v="${x}" aria-pressed="${b.l === x}">${x === 40 ? '40% (서울·규제지역)' : '70% (그 밖의 지역)'}</button>`).join('')}</div></div>
+<div class="box blue" style="gap:4px" id="budo" aria-live="polite">${budT()}</div>
+<p class="sub">취득세, 중개비, 이사비는 넣지 않았으니 내 돈에서 먼저 빼고 적어 주세요. 이자는 예시이니 은행에서 본 값으로 바꿔 주세요.</p>
+<p class="sub">집값별 대출 한도(15억까지 6억, 25억까지 4억, 그 위는 2억)는 ${LOAN.at} 금융위원회 설명 기준이에요. 소득과 다른 빚에 따라 실제 한도는 더 적을 수 있고 규제도 바뀔 수 있으니, 계약 전에 은행에서 꼭 확인해 주세요. 적은 금액은 저장하지 않아요.</p></div>
+<div class="foot"><button class="btn pri grow" data-act="budok" id="budok"${budget(b) ? '' : ' disabled'}>이 금액을 가격 조건으로 쓰기</button></div></div></div>`;
+}
+const drawBud = () => { $('#budo').innerHTML = budT(); $('#budok').disabled = !budget(S.bud); };
+/* 가격 조건 바로 아래, 평수 위에 놓인다 */
+const budB = () => `<button class="btn row between" data-act="bud"><span>내 예산을 잘 모르겠어요</span><span class="sub">계산해 보기</span></button>`;
 function vPy() {
   const [a, b] = pyEnds();
-  return `<div class="col" style="gap:6px"><div class="row between"><span>평수 <span class="sub">여러 개 고를 수 있어요</span></span><b id="pyT" style="color:var(--navy)">${P.fl.py ? pyText(P.fl.py) : '모두'}</b></div>
+  return `${budB()}<div class="col" style="gap:6px"><div class="row between"><span>평수 <span class="sub">여러 개 고를 수 있어요</span></span><b id="pyT" style="color:var(--navy)">${P.fl.py ? pyText(P.fl.py) : '모두'}</b></div>
 <div class="chips" style="grid-template-columns:repeat(5,1fr)">${FL.py.o.map((o) => `<button class="opt" style="font-size:12.5px;letter-spacing:-.4px" data-act="py" data-v="${o[0]}" aria-pressed="${pyHas(P.fl.py, pyBand(o[0]))}">${o[1]}</button>`).join('')}</div>
 <div class="rng"><div class="trk" id="pyB">${pyBar()}</div><input type="range" data-in="pyL" min="0" max="${PYM}" value="${a}" aria-label="가장 작은 평수"${a > PYM / 2 ? ' style="z-index:3"' : ''}><input type="range" data-in="pyH" min="0" max="${PYM}" value="${b}" aria-label="가장 큰 평수"></div>
 <div class="row between sub"><span>0평</span><span>30평</span><span>60평 이상</span></div></div>`;
@@ -936,7 +966,7 @@ function vTools() {
 function drawOver() {
   const e = $('#over'), fk = focusKey(e), f = document.activeElement, keep = e.contains(f) && f.dataset.in ? [f.dataset.in, f.selectionStart] : null, b = e.querySelector('.body'), top = b && e.dataset.v === S.over + S.tab + S.det ? b.scrollTop : 0;
   if (keep && b && (f.dataset.in === 'q' || f.dataset.in === 'wq') && e.dataset.v === S.over + S.tab + S.det && drawAround(f)) return;
-  e.innerHTML = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
+  e.innerHTML = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail, bud: oBud }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
   const n = e.querySelector('.body'); if (n) n.scrollTop = top;
   refocus(e, fk);
   if (keep) { const i = e.querySelector(`[data-in="${keep[0]}"]`); if (i) { i.focus(); try { i.setSelectionRange(keep[1], keep[1]); } catch { /* 숫자 칸 */ } } }
@@ -1102,7 +1132,7 @@ const ACT = {
   undo: () => { if (!undoAreas) return; setPicks([...new Set([...undoAreas.l, ...picks()])].slice(0, MAXA)); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
   areas: () => { if (!picks().length) return ACT.reg(); S.back2 = S.over; S.arl = picks(); S.over = 'areas'; $('#toast').hidden = true; drawOver(); },
   arm: (v) => { pickDel(areaSet(v, S.arl)); drawOver(); }, aback: (v) => { pickAdd(areaSet(v, S.arl)); drawOver(); },
-  guall: () => { const i = S.over === 'reg' ? S.gu : S.fg, l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
+  guall: () => { const i = S.over === 'reg' ? S.gu : S.fg; if (i < 0) return; const l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
   up: () => focusAll((g) => (g.sido === '서울') === (S.sido === 0)), psido: (v) => { S.sido = +v; focusAll((g) => (g.sido === '서울') === (S.sido === 0)); drawMap(); },
   spot: (v) => { const k = v.slice(1); if (v[0] === 'd') { if (S.pick) { pickFlip(k); drawMap(); } else goArea(k); } else if (v[0] === 'g') focusGu(+k); else focusAll((g) => (k === '서울' ? g.sido === '서울' : g.city === k)); },
   fl: (v, k) => { P.fl[k] = +v; save(); drawScreen(); },
@@ -1114,6 +1144,8 @@ const ACT = {
   sky: () => { S.sky = !S.sky; K.map.setMapTypeId(S.sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); drawMap(); },
   hill: () => { S.hill = !S.hill; const t = kakao.maps.MapTypeId.TERRAIN; S.hill ? K.map.addOverlayMapTypeId(t) : K.map.removeOverlayMapTypeId(t); drawMap(); },
   here: () => { const add = !!S.ask; if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => { const o = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!add) goTo(o.lat, o.lng, 4); else if (S.ask) askAt(o); }, () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
+  bud: () => { S.over = 'bud'; drawOver(); }, ltv: (v) => { S.bud.l = +v; drawOver(); },
+  budok: () => { const b = budget(S.bud); if (!b) return; S.over = ''; ACT.fl(b.p, 'price'); drawOver(); say(`가격 조건을 ${b.p}억 이하로 정했어요`); },
   retr: () => { retryTr(); draw(); }, retry, reload: () => { S.err = ''; if (!IX) return boot(); if (S.over === 'reg') return drawOver(); if (S.view === 'map' && K.map) return idle(); if (poolMiss().length) return loadPool().then(() => { need(pool()); draw(); }); const A = areaOf(S.area); if (A) loadGu(A.g).then(draw, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); },
   det: (id) => openDet(id), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); },
   scope: (v) => { S.scope = v; S.more = 30; S.top = null; drawScreen(); const b = $('.scopes [aria-pressed=true]'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' }); },
@@ -1183,6 +1215,7 @@ document.addEventListener('input', (e) => {
   else if (k === 'py') { const v = parseFloat(dec(t)); $('#m2').value = v ? (v * 3.305785).toFixed(1) : ''; }
   else if (k === 'm2') { const v = parseFloat(dec(t)); $('#py').value = v ? (v / 3.305785).toFixed(1) : ''; }
   else if (k === 'ln') { dec(t); loan(); }
+  else if (k === 'bud') { S.bud[t.dataset.k] = dec(t); drawBud(); }
 });
 function loan() {
   const L = parseFloat($('#ln').value) * 1e8, r = parseFloat($('#lr').value) / 1200, n = Math.round(parseFloat($('#ly').value) * 12);
