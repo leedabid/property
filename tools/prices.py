@@ -12,7 +12,7 @@ from match_reb import names, norm, like
 
 URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev'
 MONTHS, FRESH, KEEP = 36, 3, 5          # 보관할 달, 매일 다시 받는 달, 면적마다 남길 거래 수
-YEAR, JOBS = 12, 1500                   # p/ 에 쓰는 달, 한 번에 보낼 요청 수. 옛 달은 여러 날에 나눠 채운다(요청 1,000건에 18분쯤)
+YEAR, JOBS, LIMIT = 12, 1500, 25 * 60  # p/ 에 쓰는 달, 한 번에 보낼 요청 수, 옛 달을 받는 시간(초). 넘으면 받은 데까지 올리고 다음 날 잇는다
 CODES = ('11110 11140 11170 11200 11215 11230 11260 11290 11305 11320 11350 11380 11410 11440 11470 11500 11530 11545 11560 11590 11620 11650 11680 11710 11740 '
          '41111 41113 41115 41117 41131 41133 41135 41150 41171 41173 41192 41194 41196 41210 41220 41250 41271 41273 41281 41285 41287 41290 41310 41360 41370 41390 41410 41430 41450 '
          '41461 41463 41465 41480 41500 41550 41570 41590 41591 41593 41595 41597 41610 41630 41650 41670 41800 41820 41830').split()
@@ -121,18 +121,21 @@ def main(d):
     # 직거래 표시를 담기 전에 받은 달은 한 번 더 받는다(어느 달이든 직거래는 있다)
     bare = {ym for ym in want if old[ym] and not any(len(x) > 8 for r in old[ym].values() for x in r)}
     jobs = [(c, ym) for j, ym in enumerate(want) for c in CODES if j < FRESH or ym in bare or c not in old[ym]][:JOBS]
-    bad = collections.Counter()
+    bad = collections.Counter(); t0 = time.monotonic(); fresh = set(want[:FRESH]); late = collections.Counter()
     def one(j):
+        if j[1] not in fresh and time.monotonic() - t0 > LIMIT: late[j[1]] += 1; return j, None
         try: return j, fetch(key, *j)
         except KeyProblem as e: return j, e
         except Exception as e: bad[str(e)[:60]] += 1; return j, None
     first = one(jobs[0])
     if isinstance(first[1], KeyProblem): sys.exit(f'API가 키를 받아 주지 않았어요: {first[1]}')
     with ThreadPoolExecutor(4) as ex: done = [first, *ex.map(one, jobs[1:])]
+    half = {ym for (c, ym), rows in done if ym in bare and not isinstance(rows, list)}   # 일부 구만 다시 받은 달을 섞으면 다음 날 나머지를 건너뛰므로, 다 받은 날에 바꾼다
     for (c, ym), rows in done:
+        if ym in half: continue
         if isinstance(rows, KeyProblem): bad[str(rows)] += 1
         elif rows is not None: old[ym][c] = rows
-    fail = sum(bad.values()); print(f'요청 {len(jobs)}건, 실패 {fail}건', dict(bad))
+    fail = sum(bad.values()); print(f'요청 {len(jobs)}건, 실패 {fail}건, 다음으로 미룸 {sum(late.values())}건, {(time.monotonic() - t0) / 60:.0f}분', dict(bad))
     if fail > len(jobs) / 4: sys.exit('실패가 많아 지난 자료를 그대로 둡니다.')
     for f in os.listdir(f'{d}/raw'):
         if f[:6] not in want: os.remove(f'{d}/raw/{f}')
