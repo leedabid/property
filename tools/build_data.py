@@ -261,13 +261,14 @@ for k, g in enumerate(gus):
 if link:                                             # tools/prices.py 가 실거래가를 단지에 붙일 때 쓴다: 구 → 단지 id → [이름, 지번 열쇠...]
     json.dump({('s' if gus[k]['sido'] == '서울' else 'g') + f'{k:02d}': {cand[i]['id']: [cand[i]['n'], *link[i]] for i in sorted(link) if gi[i] == k} for k in range(len(gus))},
               open(f'{OUT}/link.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-stations = {}
-for x, p in zip(st, shapely.point_on_surface(geo(st))):
-    if any(shapely.contains(g['g'], p) for g in gus): stations.setdefault(stn(nm(x)), [round(p.y, 5), round(p.x, 5)])
+stations = []                                        # 이름이 같아도 1km 넘게 떨어졌으면 다른 역이다 (서울 양평역과 양평군 양평역)
+for x, p, q in zip(st, shapely.point_on_surface(geo(st)), sg):
+    n = stn(nm(x))
+    if any(shapely.contains(g['g'], p) for g in gus) and not any(n == a and shapely.distance(q, c) < 1000 for a, _, c in stations): stations.append((n, [round(p.y, 5), round(p.x, 5)], q))
 ver = datetime.date.today().strftime('%Y%m%d') + '-' + hashlib.sha1(json.dumps([idx, search, allrows], ensure_ascii=False).encode()).hexdigest()[:6]
 json.dump(dict(ver=ver, src=RELEASE[:10], reb=rebdate, gu=idx), open(f'{OUT}/index.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 places = []                                          # 동 이름 검색용(법정동 포함)
 for x, p, k in zip(dv, dpt, dvg):
     if k >= 0: places.append([nm(x), int(k), round(p.y, 5), round(p.x, 5)])
-json.dump(dict(dong=places, apt=search, st=[[n, *p] for n, p in sorted(stations.items())]), open(f'{OUT}/search.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump(dict(dong=places, apt=search, st=sorted([n, *p] for n, p, _ in stations)), open(f'{OUT}/search.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(ver, '파일 합계 KB', sum(os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)) // 1024, '가장 큰 구 KB', max(os.path.getsize(f'{OUT}/{x["c"]}.json') for x in idx) // 1024)

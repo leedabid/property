@@ -699,6 +699,7 @@ function drawMap() {
   $('#ctl').hidden = !K.on;
   const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>${!S.hill && nCond() && K.map && tier() === 'apt' ? `<button class="two" data-act="only" aria-pressed="${S.only}">맞는<br>곳만</button>` : ''}${!S.hill && P.seenKey && nCond() ? '<button data-act="key1" aria-label="이름표 색 설명">설명</button>' : ''}`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
   if ($('#ctl').h !== ch) $('#ctl').innerHTML = $('#ctl').h = ch;
+  const ct = $('#ctl'); ct.classList.remove('wide'); ct.classList.toggle('wide', !ct.hidden && !tb.hidden && ct.offsetTop < tb.offsetTop + tb.offsetHeight + 6);   // 작은 폰이나 큰 글씨에서 위쪽 상자의 단추를 가리면 두 줄로 놓는다
   if (K.map) drawLabels();
   const h = S.pick ? pickPanel() : panel(A), p = $('#panel'); p.classList.toggle('pick', S.pick);
   if (p.h !== h) { const o = p.querySelector('.plist'), y = o && p.k === S.fg + '/' + S.sido ? o.scrollTop : 0; p.innerHTML = p.h = h; const n = p.querySelector('.plist'); if (n) n.scrollTop = y; const c = p.querySelector('.sel'); if (c) c.scrollLeft = 1e5; }
@@ -1111,7 +1112,7 @@ function search(t, apts = true) {
   const r = [], set = new Set();
   for (const d of SR.dong) if (d[0].includes(s) || d[4].includes(s)) { const k = d[1] + d[0]; if (!set.has(k)) { set.add(k); r.push({ t: d[0], s: guName(d[1]), lat: d[2], lng: d[3], z: 4, w: (d[0].startsWith(s) ? 0 : 1) + d[0].length / 100 }); } }
   r.sort((x, y) => x.w - y.w).splice(8);
-  const st = SR.st.filter((x) => x[0].includes(s)).sort((x, y) => x[0].length - y[0].length).slice(0, 6).map((x) => ({ t: x[0], s: '역', lat: x[1], lng: x[2], z: 4 }));
+  const st = SR.st.filter((x) => x[0].includes(s)).sort((x, y) => x[0].length - y[0].length).slice(0, 6).map((x) => { const g = guAt(x[1], x[2]); return { t: x[0], s: '역' + (g < 0 ? '' : ' · ' + guName(g)), lat: x[1], lng: x[2], z: 4 }; });
   const ap = apts && a ? SR.apt.filter((x) => x[4].includes(a)).sort((x, y) => (y[4].startsWith(a) - x[4].startsWith(a)) || x[4].length - y[4].length).slice(0, 25).map((x) => ({ t: x[0], s: `${guName(x[2])} ${IX.gu[x[2]].d[x[3]][0]}`, id: x[1], gu: x[2] })) : [];
   return /역$/.test(s) ? [...st, ...ap, ...r] : [...r, ...st, ...ap];
 }
