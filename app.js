@@ -1037,7 +1037,7 @@ function vCmp() {
   if (l.length < 2) return head + '<div class="body"><h2>비교할 단지를 2곳 이상 체크해 주세요</h2><button class="btn pri" data-act="view" data-v="fav">저장한 단지로 가기</button></div>';
   const zs = sizes(l), z = zs.find((x) => x.z === S.cs) || zs.slice().sort((a, b) => b.k - a.k || (P.fl.py ? inPy(pyOf(b.z)) - inPy(pyOf(a.z)) : 0) || b.n - a.n)[0], ts = l.map((c) => (z ? near3(c.id, z.z) : null)), rp = ts.map((t) => t && rep(t)), ds = l.map((c, i) => (ts[i] ? dealsOf(c, ts[i][0]) : [])), rs = l.map(evalC), us = l.map((c, i) => { const x = info(c.id); return !ts[i] ? null : x.a && +x.m === ts[i][0] ? [x.a * PY, x.a * PY, false, 1] : supOf(c.id, ts[i]); }), miss = '<span class="sub">없음</span>';
   /* 칸: 큰 글씨 하나와 작은 설명. best 는 클수록 좋은 값이고, 모르면 null */
-  const cell = (b, s) => `<b>${b}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
+  const cell = (b, s) => `<b>${String(b).replace('~', '~<wbr>')}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
   const line = (n, get, best) => { const v = l.map((c, i) => get(c, i)), b = best ? l.map((c, i) => best(c, i) ?? null) : [], known = b.filter((x) => x !== null), mx = Math.max(...known), win = known.length > 1 && known.some((x) => x !== mx); return `<tr><th scope="row">${n}</th>${v.map((x, i) => `<td${win && b[i] === mx ? ' class="best"' : ''}>${x || miss}</td>`).join('')}</tr>`; };
   const table = (rows) => `<table class="cmp"><thead><tr><th scope="col"><span class="sub">비교</span></th>${l.map((c, i) => `<th scope="col"><button data-act="det" data-v="${esc(c.id)}">${no(i)}${esc(c.s)}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const perW = (i) => (ts[i] ? rp[i].won * PY / midM2(ts[i]) : 0), neg = (v) => (v ? -v : null);
