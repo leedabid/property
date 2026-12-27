@@ -88,9 +88,11 @@ class Missing:
         for c in self.cand:
             if c['n'] == 1 and c['apt'] and c['hh']: lot[c['keys'][0]].append(c)
         for k, l in lot.items():
+            sets = []
             while l:
-                c = l.pop(0); same = [x for x in l if set(x['names']) & set(c['names']) and abs(x['yr'] - c['yr']) <= 1]; l[:] = [x for x in l if not any(x is y for y in same)]; m = [c, *same]
-                yield dict(c, hh=sum(x['hh'] for x in m), bd=sum(x['bd'] for x in m), names=set.union(*(set(x['names']) for x in m)), m=m, alone=not l and len(m) == len(lot[k]) + len(m))
+                c = l[0]; m = [x for x in l if x is c or set(x['names']) & set(c['names']) and abs(x['yr'] - c['yr']) <= 1]; l = [x for x in l if not any(x is y for y in m)]; sets.append(m)
+            for m in sets:                                         # alone: 이 지번에 단지가 하나뿐
+                yield dict(m[0], hh=sum(x['hh'] for x in m), bd=sum(x['bd'] for x in m), names=set.union(*(set(x['names']) for x in m)), m=m, alone=len(sets) == 1)
 
     def evidence(self, c, me=None):
         """자리의 근거: 지번이 같은 장소, 도로명주소가 같은 장소, 이름이 같은 장소"""
