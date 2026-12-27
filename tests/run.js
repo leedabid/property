@@ -1,11 +1,14 @@
 /* 앱이 끝까지 도는지 보는 시험. 실행: git fetch origin prices && node tests/run.js [시험 이름 일부]
    앱의 전역 함수와 상태(S, P, evalC ...)를 페이지 안에서 바로 불러 본다. 시험마다 새 브라우저 창을 쓴다 */
-const assert = require('assert'), { start } = require('./lib.js');
+const assert = require('assert'), { start, price } = require('./lib.js');
 const A2 = ['용산구|이촌1동', '동작구|상도1동'];
 const base = (o = {}) => ({ lv: { st: 2, sc: 2, sl: 1 }, fl: { price: 15, py: 0, hh: 0, yr: 0 }, areas: A2, seenKey: true, ...o });
 const ready = async (p) => { await p.waitForFunction(() => IX && counted() && !trBusy.size, null, { timeout: 15000 }); await p.waitForTimeout(150); };   // 받은 뒤 60ms 모아서 다시 그린다
 const text = (p, s = '#screen') => p.evaluate((x) => document.querySelector(x).innerText, s);
 const tab = (p, v) => p.click(`#nav [data-v=${v}]`);
+
+/* 84㎡ 거래가 여러 건인 단지 셋을 저장하고 비교 화면을 연다 */
+const pick3 = async (p) => { await p.evaluate(() => { for (const r of ranking().ok.filter((x) => (typeOf(x.c.id, 84) || [])[1] > 5).slice(0, 3)) { P.fav[r.c.id] = Date.now(); P.cmp[r.c.id] = 1; } S.cs = 84; view('cmp'); }); await p.waitForFunction(() => cmpL().length === 3 && cmpL().every((c) => DX.get(c.gu) !== null)); await p.waitForTimeout(100); };
 
 const T = {
   async '처음 온 사람: 질문 3개를 지나 추천까지'(o) {
@@ -16,7 +19,7 @@ const T = {
   async '모든 화면이 오류 없이 열린다'(o) {
     const p = await o({ state: base({ fav: {} }), key: 1 }); await ready(p);
     for (const v of ['map', 'rank', 'fav', 'tools', 'cond', 'home']) { await p.evaluate((x) => view(x), v); await p.waitForTimeout(150); }
-    await tab(p, 'rank'); await p.click('.card'); for (const t of [1, 2, 0]) await p.click(`.sheet .tabs [data-v="${t}"]`);
+    await tab(p, 'rank'); await p.click('.card'); for (const t of [1, 2, 3, 4, 0]) await p.click(`.sheet .tabs [data-v="${t}"]`);
     await p.click('[data-act=close][aria-label=닫기].icon'); assert.equal(await p.evaluate(() => S.over), ''); return p;
   },
   async '추천 순위에 예산을 넘는 단지가 없다'(o) {
@@ -53,14 +56,35 @@ const T = {
     await p.click('text=조건 바꾸기'); await p.click('[data-act=want][data-v=pk]'); await p.click('text=추천 보기'); assert.equal(await p.evaluate(() => $('#screen .body').scrollTop), 0); return p;
   },
   async '비교표에 점수와 실제 거리가 함께 나온다'(o) {
-    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => { for (const r of ranking().ok.slice(0, 3)) { P.fav[r.c.id] = 1; P.cmp[r.c.id] = 1; } view('fav'); });
-    const t = await text(p, 'table'); assert.match(t, /\d+점 · \S+ \d+m/); assert.match(t, /공원/); assert.ok(await p.evaluate(() => { const b = $('#screen .body'); return b.scrollWidth <= b.clientWidth; })); return p;
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => { for (const r of ranking().ok.slice(0, 3)) { P.fav[r.c.id] = 1; P.cmp[r.c.id] = 1; } view('fav'); }); await p.click('text=3곳 비교하기'); await p.click('[data-act=ct][data-v="3"]');
+    const t = await text(p, 'table'); assert.match(t, /\d+점\s+\S+ \d+m/); assert.match(t, /공원/); for (const k of [0, 1, 2, 3]) { await p.click(`[data-act=ct][data-v="${k}"]`); await p.waitForTimeout(100); } assert.ok(await p.evaluate(() => { const b = $('#screen .body'); return b.scrollWidth <= b.clientWidth; })); return p;
+  },
+  async '비교: 같은 넓이끼리, 자료와 같은 값과 계약 년월일로 견준다'(o) {
+    const p = await o({ state: base() }); await ready(p); await pick3(p);
+    const t = await text(p, 'table'); assert.match(t, /전용면적/); assert.match(t, /20\d\d\.\d\d\.\d\d/); assert.doesNotMatch(t, /약 \d+평/);
+    const bad = await p.evaluate(() => { const l = cmpL(), z = +document.querySelector('[data-act=cs][aria-pressed=true]').dataset.v, tr = [...document.querySelectorAll('.cmp tbody tr')], row = (n) => [...tr.find((x) => x.children[0].textContent === n).children].slice(1).map((x) => x.innerText); const a = row('전용면적'), d = row('최근 계약'), v = row('대표 가격');
+      return l.flatMap((c, i) => { const y = near3(c.id, z); return y && Math.abs(y[0] - z) <= 3 && a[i].includes(m2T(y)) && d[i].includes(dayT(y[2][0])) && d[i].includes(eok(y[2][1])) && v[i].includes(eok(rep(y).won)) ? [] : [c.n]; }); }); assert.deepEqual(bad, []);
+    await p.click('[data-act=ct][data-v="1"]'); await p.waitForSelector('svg.chart'); assert.equal(await p.locator('svg.chart polyline').count(), 3); await p.locator('svg [data-act=mon]').last().click(); assert.match(await text(p, '.rd'), /년 \d+월/);
+    await p.goBack(); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => S.view), 'fav'); return p;
+  },
+  async '매물을 적으면 같은 넓이의 최근 실거래와 견준다'(o) {
+    const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p); await pick3(p); await p.click('[data-act=ct][data-v="2"]'); await p.locator('text=적기').first().click();
+    const won = await p.evaluate(() => typeOf(S.det, 84).slice(2).find((x) => !x[3])[1]); await p.fill('[data-in="i.p"]', String(won / 10000 * 1.1)); assert.match(await text(p, '#gap'), /넓이를 고르면/);
+    await p.fill('[data-in="i.a"]', '24'); await p.selectOption('[data-in="i.m"]', '84'); assert.deepEqual(await p.evaluate(() => [info(S.det).a, document.querySelector('[data-in="i.a"]').value]), ['', '']); await p.fill('[data-in="i.a"]', '33.8'); await p.selectOption('[data-in="i.m"]', '84'); assert.equal(await p.evaluate(() => info(S.det).a), '33.8'); assert.match(await text(p, '#gap'), /10% ?\) 높아요/); assert.match(await text(p, '#gap'), /20\d\d\.\d\d\.\d\d 계약/);
+    await p.click('[data-act=close][aria-label=닫기].icon'); assert.match(await text(p, 'table'), /\+10%/);
+    await p.reload(); await ready(p); assert.equal(await p.evaluate(() => Object.values(P.info)[0].m), '84'); return p;
+  },
+  async '예전 모양의 실거래 자료와 3년 자료도 읽는다'(o) {
+    const base3 = base(), p = await o({ state: base3, net: async (r) => { const u = r.request().url(), f = u.slice(u.indexOf('prices/') + 7); if (f.startsWith('d/')) { await r.abort(); return true; } if (f === 'p/index.json') return false; const j = JSON.parse(price(f)); for (const id in j) for (const t of j[id]) for (let i = 2; i < t.length; i++) t[i] = t[i].slice(0, 3); await r.fulfill({ json: j, headers: { 'access-control-allow-origin': '*' } }); return true; } });
+    await ready(p); await pick3(p); assert.match(await text(p, 'table'), /84㎡대/); await p.click('[data-act=ct][data-v="1"]'); await p.waitForTimeout(200); assert.match(await text(p), /목록을 못 받았어요/);
+    await p.evaluate(() => { TX.since = '20240101'.slice(0, 6); for (const c of cmpL()) DX.set(c.gu, Object.fromEntries(cmpL().map((x) => [x.id, { 84: [['261201', 100000, 5, 0, 84.9], ['250310', 90000, 5, 0, 84.9], ['240105', 120000, 3, 0, 84.9]] }]))); drawScreen(); });
+    assert.match(await text(p), /3년/); await p.click('[data-act=rng][data-v="3"]'); assert.equal(await p.evaluate(() => document.querySelector('svg.chart polyline').getAttribute('points').split(' ').length), 3); assert.match(await text(p, 'table'), /최근 36달 최고\s+12억\s+2024\.01\.05/); return p;
   },
   async '누른 단추에 초점이 남고, 흐름 그래프는 키보드로도 고른다'(o) {
     const p = await o({ state: base() }); await ready(p); await p.evaluate(() => view('cond')); await p.focus('[data-act=want][data-v=pk]'); await p.keyboard.press('Enter');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.v), 'pk');
-    await p.evaluate(async () => { const r = ranking().ok.find((x) => (TR.get(x.c.id) || []).some((t) => t[1] > 12)); openDet(r.c.id); await loadFlow(r.c.gu); S.tab = 1; drawOver(); });
-    await p.waitForFunction(() => HX.get(AP.get(S.det).gu)); await p.evaluate(() => drawOver()); await p.focus('svg [data-act=mon]'); await p.keyboard.press('Enter'); assert.notEqual(await p.evaluate(() => S.mon), ''); return p;
+    await p.evaluate(async () => { const r = ranking().ok.find((x) => (TR.get(x.c.id) || []).some((t) => t[1] > 12)); openDet(r.c.id, 1); });
+    await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => drawOver()); await p.focus('svg [data-act=mon]'); await p.keyboard.press('Enter'); assert.notEqual(await p.evaluate(() => S.mon), ''); return p;
   },
   async '단추를 누른 채 기다려도 실거래가가 오면 목록이 바뀐다'(o) {
     let go, wait = new Promise((ok) => { go = ok; }); const p = await o({ state: base(), net: async () => { await wait; } });

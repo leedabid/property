@@ -1,10 +1,10 @@
-/* 앱을 로컬에서 띄우고 폰 크기 브라우저로 연다. 실거래가는 prices 브랜치의 것을, 카카오는 kakao-fake.js 를 쓴다 */
+/* 앱을 로컬에서 띄우고 폰 크기 브라우저로 연다. 실거래가는 prices 브랜치의 것을(PRICE_DIR 이 있으면 그 폴더의 것을), 카카오는 kakao-fake.js 를 쓴다 */
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..'), KEY = 'a'.repeat(32), PRICE = 'https://raw.githubusercontent.com/leedabid/property/prices/';
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const memo = new Map();
-const price = (f) => { if (!memo.has(f)) memo.set(f, execFileSync('git', ['show', 'origin/prices:' + f], { cwd: ROOT, maxBuffer: 1e8 })); return memo.get(f); };
+const price = (f) => { if (!memo.has(f)) memo.set(f, process.env.PRICE_DIR ? fs.readFileSync(path.join(process.env.PRICE_DIR, f)) : execFileSync('git', ['show', 'origin/prices:' + f], { cwd: ROOT, maxBuffer: 1e8 })); return memo.get(f); };
 async function start() {
   let lag = 0;
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } setTimeout(() => { r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'text/plain' }); fs.createReadStream(f).pipe(r); }, lag); });
@@ -23,4 +23,4 @@ async function start() {
   };
   return { open, url, slow: (v) => { lag = v ? 15000 : 0; }, stop: async () => { await browser.close(); srv.close(); } };
 }
-module.exports = { start };
+module.exports = { start, price };
