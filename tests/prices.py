@@ -14,7 +14,7 @@ def run(event, clock=None, fail=False, today=False):
     was, n, t = raw(), collections.Counter(), [0.0]
     def fetch(key, code, ym):
         n[ym] += 1; t[0] += clock or 0
-        if fail: raise RuntimeError('HTTP 500')
+        if fail is True or fail == ym: raise RuntimeError('HTTP 500')
         return was.get(ym, {}).get(code, [])[1:]                     # 하나 줄여서, 새로 받은 달인지 알아본다
     prices.fetch = fetch; prices.time = type('T', (), dict(monotonic=staticmethod(lambda: t[0]), sleep=staticmethod(lambda s: None)))
     os.environ['GITHUB_EVENT_NAME'] = event
@@ -33,6 +33,8 @@ d, n, a, b, was, now = run('schedule'); assert len(n) >= 4 and min(n.values()) >
 # 서버가 아주 느린 날: 45분에 멈추고, 못 받은 구는 지난 자료를 그대로 둔다
 d, n, a, b, was, now = run('schedule', clock=60); m = sum(n.values()); assert 40 <= m <= 50 and b['at'] == a['at'], (m, a, b); area(d)
 ym = max(was); same = sum(was[ym].get(c) == now[ym].get(c) for c in prices.CODES); assert same >= len(prices.CODES) - 50 and all(now[y].keys() >= was[y].keys() for y in was if y in now), same
+# 가장 최근 달만 실패한 날: 받은 날짜를 그대로 두어 다음 예약이 다시 받는다
+ym = datetime.datetime.now(prices.KST).strftime('%Y%m'); d, n, a, b, was, now = run('schedule', fail=ym); assert b['at'] == a['at'] and b['fail'] == len(prices.CODES) and now[ym] == was[ym], (a, b)
 # 거의 다 실패한 날: 지난 자료를 그대로 둔다
 try: run('schedule', fail=True); assert False, '멈추지 않음'
 except SystemExit as e: assert '그대로' in str(e)

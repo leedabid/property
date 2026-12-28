@@ -172,8 +172,8 @@ def main(d):
     for ym in want:
         with open(f'{d}/raw/{ym}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(old[ym], ensure_ascii=False, separators=(',', ':')).encode(), mtime=0))
     use = filled(old, want); n, last = write(d, old, use)
-    at = now.strftime('%Y-%m-%d %H:%M'); short = sum(n for ym, n in late.items() if ym in fresh)
-    if short > len(fresh) * len(CODES) / 4 and ix: at = ix['at']   # 최근 달을 많이 못 받은 날은 새로 받았다고 적지 않는다
+    at = now.strftime('%Y-%m-%d %H:%M'); short = collections.Counter(ym for (c, ym), rows in done if ym in fresh and not isinstance(rows, list))
+    if max(short.values(), default=0) > len(CODES) / 4 and ix: at = ix['at']   # 최근 석 달 가운데 한 달이라도 많이 못 받은 날은 새로 받았다고 적지 않고 다음 예약 때 다시 받는다
     json.dump(dict(at=at, last=last, since=use[-1], n=n, fail=fail), open(idx, 'w'))
 
 if __name__ == '__main__': main(sys.argv[1])
