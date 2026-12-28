@@ -84,6 +84,17 @@ const T = {
     const bad = await p.evaluate(() => { P.fl.py = [[39, 40]]; const l = pool().filter((c) => (typeOf(c.id, 84) || [])[1]), b = l.filter((c) => !deal(c) || deal(c).m2 !== 84).length; P.fl.py = [[34, 35]]; const x = l.filter((c) => (deal(c) || {}).m2 === 84).length; P.fl.py = 0; return [l.length > 3, b, x]; }); assert.deepEqual(bad, [true, 0, 0]);
     await p.evaluate(() => { SU.clear(); drawScreen(); }); t = await text(p, 'table'); assert.match(t, /공급면적\s+확인 전/); assert.doesNotMatch(t, /39\./); return p;
   },
+  async '실거래 탭: 전용·공급과 ㎡·평을 바꾸고, 내려도 넓이 줄이 남는다'(o) {
+    const p = await o({ state: base(), areas: (f) => { const j = JSON.parse(price('p/' + f.slice(2))), r = {}; for (const id in j) for (const t of j[id]) if (t[0] === 84) for (const x of t.slice(2)) (r[id] = r[id] || {})[x[4]] = [112.4, 112.4]; return r; } });
+    await ready(p); await p.evaluate(() => { const c = ranking().ok.map((r) => r.c).find((x) => { const l = TR.get(x.id) || []; return l.length > 1 && l.some((t) => t[0] === 84 && t[1] > 9); }); openDet(c.id, 1); S.ty = '84'; }); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { S.dn = 40; drawOver(); });
+    const on = '.tys [aria-pressed=true]'; assert.match(await text(p, on), /^84[\d.~]*㎡\s+공급 112\.4㎡$/); assert.match(await text(p, '.dl'), /전용면적/);
+    await p.click('[data-act=av][data-v=s]'); assert.match(await text(p, on), /^112\.4㎡\s+전용 84/); assert.match(await text(p, '.dl'), /공급면적/); assert.match(await text(p, '.dl tbody tr'), /112\.4㎡/);
+    await p.click('[data-act=au][data-v=p]'); assert.match(await text(p, on), /^34\.0평\s+전용 25\.\d/); assert.match(await text(p, '.dl tbody tr'), /34\.0평/); assert.match(await text(p, '.tys [aria-pressed=false]'), /^전용 .*평\s+공급 확인 전$/);
+    const top = () => p.evaluate(() => { const b = document.querySelector('#over .body'), t = document.querySelector('.tys'); return [b.scrollTop, Math.round(t.getBoundingClientRect().top - b.getBoundingClientRect().top)]; });
+    await p.evaluate(() => { document.querySelector('#over .body').scrollTop = 700; }); const [y, gapY] = await top(); assert.ok(y > 300 && Math.abs(gapY) <= 1, `${y} ${gapY}`);
+    await p.locator('.tys [aria-pressed=false]').first().click(); assert.ok((await top())[0] > 200); assert.notEqual(await p.evaluate(() => S.ty), '84');
+    await p.reload(); await ready(p); assert.deepEqual(await p.evaluate(() => [P.av, P.au]), ['s', 'p']); await p.evaluate(() => { SU.clear(); openDet(ranking().ok.map((r) => r.c.id).find((id) => TR.has(id)), 1); }); assert.match(await text(p, '#over'), /공급면적을 아직 찾지 못해/); return p;
+  },
   async '매물을 적으면 같은 넓이의 최근 실거래와 견준다'(o) {
     const p = await o({ state: base({ fl: { price: 0, py: 0, hh: 0, yr: 0 } }) }); await ready(p); await pick3(p); await p.click('[data-act=ct][data-v="2"]'); await p.locator('text=적기').first().click();
     const won = await p.evaluate(() => typeOf(S.det, 84).slice(2).find((x) => !x[3])[1]); await p.fill('[data-in="i.p"]', String(won / 10000 * 1.1)); assert.match(await text(p, '#gap'), /넓이를 고르면/);
