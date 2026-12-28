@@ -1483,7 +1483,7 @@ addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, '
    폰에서는 앱을 다시 열어도 뒤에 남아 있던 옛 화면이 그대로 나올 때가 많다. 돌아올 때마다 서버의 app.js 가 바뀌었는지 보고,
    아무것도 누르거나 적지 않았으면 보던 자리를 지키며 새로 열고, 그렇지 않으면 단추로 알린다. APPV 는 sw.js 가 app.js 앞에 붙여 준 지금 버전 */
 const UP = { v: self.APPV || '', at: 0, back: Date.now(), born: Date.now(), busy: false, touch: false }, SS = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); return true; } catch { return false; } } };
-const calm = () => !UP.touch && Date.now() - UP.back < 15000 && ['home', 'rank', 'fav', 'cmp', 'tools', 'map'].includes(S.view) && (!S.over || S.over === 'detail') && !S.pick && !S.pin && !typing('#app') && !($('#key') || {}).value;
+const calm = () => !UP.touch && Date.now() - UP.back < 15000 && ['home', 'rank', 'fav', 'cmp', 'tools', 'map'].includes(S.view) && (!S.over || S.over === 'detail') && !S.pick && !S.pin && !typing('#app') && !($('#key') || {}).value && !(S.view === 'tools' && [...document.querySelectorAll('#screen input[data-in]')].some((x) => x.value));   // 계산기에 적은 값은 저장되지 않는다
 function renew() {
   const y = (q) => { const b = document.querySelector(q + ' .body'); return b ? b.scrollTop : 0; }, d = S.over === 'detail' && AP.get(S.det);
   SS.set('apt.back', JSON.stringify({ v: S.view, y: y('#screen'), more: S.more, ct: S.ct, cs: S.cs, rng: S.rng, scope: S.scope, d: d ? { id: d.id, gu: d.gu, tab: S.tab, ty: S.ty, dn: S.dn, y: y('#over') } : 0 }));
@@ -1506,7 +1506,8 @@ async function newVer() {
 async function comeBack() {
   const o = JSON.parse(SS.get('apt.back') || 'null'); SS.set('apt.back', null); if (!obj(o)) return;
   for (const k of ['ct', 'cs', 'rng', 'scope']) if (o[k] !== undefined) S[k] = o[k];
-  const put = (q, y) => { const b = document.querySelector(q + ' .body'); if (b) b.scrollTop = y; }, v = ['rank', 'fav', 'cmp', 'tools', 'map', 'cond'].includes(o.v) ? o.v : 'home';
+  /* 목록이 다 그려져야 그 자리까지 내려갈 수 있어서, 닿을 때까지 10초 동안 다시 해 본다 */
+  const put = async (q, y) => { for (let i = 0; y && i < 67 && !UP.touch; i++) { const b = document.querySelector(q + ' .body'); if (b) { b.scrollTop = y; if (Math.abs(b.scrollTop - y) < 2) return; } await new Promise((ok) => setTimeout(ok, 150)); } }, v = ['rank', 'fav', 'cmp', 'tools', 'map', 'cond'].includes(o.v) ? o.v : 'home';
   if (v === 'cmp') { await loadFavs(); while (S.favBusy) await new Promise((ok) => setTimeout(ok, 100)); }
   if (UP.touch) return;                                                       // 그사이 다른 것을 눌렀으면 그대로 둔다
   if (v !== 'home') { view(v); S.more = o.more || 30; if (v !== 'map') drawScreen(); } put('#screen', o.y);

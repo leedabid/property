@@ -192,6 +192,10 @@ const T = {
     await pick3(p); await p.evaluate(() => { view('rank'); openDet(cmpL()[0].id, 1); }); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { const l = TR.get(S.det); S.ty = String(l[l.length - 1][0]); drawOver(); document.querySelector('#over .body').scrollTop = 300; });
     const look = () => p.evaluate(() => [S.view, S.over, S.det, S.tab, S.ty, document.querySelector('#over .body').scrollTop > 200].join('|')), was = await look();
     o.bump(); await Promise.all([p.waitForNavigation(), back()]); await p.waitForFunction((n) => UP.v !== n && S.over === 'detail' && document.querySelector('#over .body').scrollTop > 200, v); assert.equal(await look(), was);
+    await p.evaluate(() => { S.over = ''; drawOver(); view('rank'); document.querySelector('#screen .body').scrollTop = 900; }); assert.ok(await p.evaluate(() => document.querySelector('#screen .body').scrollTop > 800));
+    o.bump(); await Promise.all([p.waitForNavigation(), back()]); await p.waitForFunction(() => S.view === 'rank' && document.querySelector('#screen .body').scrollTop > 800);      // 목록을 다 받은 뒤 보던 자리로
+    await p.evaluate(() => view('tools')); await p.fill('[data-in=ln] >> nth=0', '5'); await p.evaluate(() => document.activeElement.blur()); o.bump(); await back(); await p.waitForFunction(() => !document.querySelector('#upd').hidden); assert.equal(await p.inputValue('[data-in=ln] >> nth=0'), '5');
+    await Promise.all([p.waitForNavigation(), p.click('[data-act=renew]')]); await ready(p); await p.evaluate(() => openDet(favs()[0], 1));
     await p.evaluate(() => { ACT.tab('4'); }); await p.fill('[data-in="i.memo"]', '남향'); o.bump(); const now = await p.evaluate(() => UP.v); await back(); await p.waitForFunction(() => !document.querySelector('#upd').hidden);      // 적던 중에는 새로 열지 않는다
     assert.equal(await p.evaluate(() => UP.v), now); await Promise.all([p.waitForNavigation(), p.click('[data-act=renew]')]); await p.waitForFunction((n) => UP.v !== n && S.over === 'detail', now); assert.equal(await p.inputValue('[data-in="i.memo"]'), '남향'); return p;
   },
