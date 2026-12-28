@@ -176,8 +176,13 @@ const T = {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.tile,#over .body')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), []);
     await p.click('[data-act=az][data-v="0"]'); assert.match(await text(p, tile), /9\.1억/); await p.click('[data-act=az][data-v="1"]'); await p.click(tile); assert.match(await text(p, '#over'), /상도1동 \d+\s*13\.3억/);
     await p.click('[data-act=sido][data-v="1"]'); assert.match(await text(p, '[data-act=city][data-v=성남시]'), /15억/);
-    const g = await o({ state: base(), key: 1 }); await ready(g); await tab(g, 'map'); await g.waitForTimeout(300); await g.evaluate(() => { ACT.pickon(); S.fg = IX.gu.findIndex((x) => x.c === 's11'); pickPanel(); }); await g.waitForSelector('#panel .ck');
-    assert.deepEqual(await g.evaluate(() => [...document.querySelectorAll('#panel .ck')].filter((e) => e.textContent !== `${areaOf(e.dataset.v).n} ${areaOf(e.dataset.v).k}`).map((e) => e.textContent)), []);   // 지도에서 고를 때는 이름과 단지 수만
+    const g = await o({ state: base({ big: true }), key: 1, net }); await g.setViewportSize({ width: 360, height: 640 }); await ready(g); await tab(g, 'map'); await g.waitForTimeout(300); await g.evaluate(() => { ACT.pickon(); }); await g.waitForTimeout(600); await g.evaluate(() => { S.fg = -1; S.sido = 0; drawMap(); });   // 지도에서 고를 때
+    await g.waitForSelector('#panel .ck .ap'); assert.match(await text(g, `#panel [data-act=spot][data-v="g${c}"]`), /12\.4억/); await g.evaluate((x) => { S.fg = x; drawMap(); }, c); assert.match(await text(g, '#panel'), /상도1동 \d+\s*13\.3억/);
+    assert.deepEqual(await g.evaluate(() => [...document.querySelectorAll('#panel .ck')].filter((e) => !e.querySelector('.ap') && e.textContent !== `${areaOf(e.dataset.v).n} ${areaOf(e.dataset.v).k}`).map((e) => e.textContent)), []);
+    assert.deepEqual(await g.evaluate(() => [...document.querySelectorAll('#panel .ph,#panel .ph button')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth).map((e) => e.innerText)), []);
+    assert.ok(await g.evaluate(() => $('#panel .plist .sub').offsetHeight > 10)); const long = await g.evaluate(() => IX.gu.map((_, i) => i).reduce((m, i) => (guName(i).length > guName(m).length ? i : m))); await g.evaluate((x) => { S.fg = x; drawMap(); }, long);
+    assert.deepEqual(await g.evaluate(() => [...document.querySelectorAll('#panel .ph button')].filter((e) => e.getBoundingClientRect().right > innerWidth - 8).map((e) => e.innerText)), []); await g.evaluate((x) => { S.fg = x; drawMap(); }, c);
+    await g.click('#panel [data-act=az][data-v="0"]'); assert.doesNotMatch(await text(g, '#panel'), /13\.3억/); assert.deepEqual(g.errors, []);
     ok = false; const q = await o({ state: base(), net }); await ready(q); await q.evaluate(() => ask(1)); await q.waitForTimeout(300); assert.equal(await q.evaluate(() => document.querySelectorAll('.ap,[data-act=az]').length), 0); assert.deepEqual(q.errors, []); return p;
   },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
