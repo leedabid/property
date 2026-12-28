@@ -3,7 +3,7 @@
 사용: DATA_GO_KR_KEY=... python tools/prices.py <지난 결과 폴더>
 지난 결과 폴더(prices 브랜치)의 raw/ 를 이어 쓰고, 앱이 읽는 p/<구>.json 과 p/index.json 을 새로 쓴다. d/<구>.json 은 받아 둔 기간(최대 3년)의 모든 거래.
 최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다. 옛 달은 하루에 한 달씩 다시 받는다.
-코드나 data/link.json 을 올려서 실행됐으면 새로 받지 않고 받아 둔 raw/ 로 결과만 다시 쓴다.
+오늘 이미 받았으면 새로 받지 않는다: 예약 실행은 그냥 끝내고, 코드나 data/link.json 을 올려서 실행됐으면 받아 둔 raw/ 로 결과만 다시 쓴다.
 """
 import sys, os, re, json, gzip, time, datetime, collections, statistics, urllib.parse, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -131,15 +131,16 @@ def write(d, old, want):
     return n, last
 
 def main(d):
-    idx = f'{d}/p/index.json'
-    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and os.path.exists(idx):
-        ix = json.load(open(idx)); old = {f[:6]: json.load(gzip.open(f'{d}/raw/{f}', 'rt')) for f in os.listdir(f'{d}/raw')}
-        use = [ym for ym in sorted(old, reverse=True) if ym >= ix['since']]
-        ix['n'], ix['last'] = write(d, old, use); json.dump(ix, open(idx, 'w')); return
+    idx = f'{d}/p/index.json'; now = datetime.datetime.now(KST); how = os.environ.get('GITHUB_EVENT_NAME')
+    ix = json.load(open(idx)) if os.path.exists(idx) else {}
+    if ix.get('at', '')[:10] == now.strftime('%Y-%m-%d') and how in ('push', 'schedule'):
+        if how == 'schedule': print('오늘 이미 받았어요:', ix['at']); return
+        old = {f[:6]: json.load(gzip.open(f'{d}/raw/{f}', 'rt')) for f in os.listdir(f'{d}/raw')}
+        ix['n'], ix['last'] = write(d, old, [ym for ym in sorted(old, reverse=True) if ym >= ix['since']]); json.dump(ix, open(idx, 'w')); return
     key = os.environ.get('DATA_GO_KR_KEY', '').strip()
     if not key: sys.exit('DATA_GO_KR_KEY 비밀값이 없어요. 저장소 Settings > Secrets and variables > Actions 에 넣어 주세요.')
     key = key if '%' in key else urllib.parse.quote(key, safe='')
-    now = datetime.datetime.now(KST); want = months(now, MONTHS); os.makedirs(f'{d}/raw', exist_ok=True)
+    want = months(now, MONTHS); os.makedirs(f'{d}/raw', exist_ok=True)
     old = {}
     for ym in want:
         f = f'{d}/raw/{ym}.json.gz'
@@ -172,7 +173,7 @@ def main(d):
         with open(f'{d}/raw/{ym}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(old[ym], ensure_ascii=False, separators=(',', ':')).encode(), mtime=0))
     use = filled(old, want); n, last = write(d, old, use)
     at = now.strftime('%Y-%m-%d %H:%M'); short = sum(n for ym, n in late.items() if ym in fresh)
-    if short > len(fresh) * len(CODES) / 4 and os.path.exists(idx): at = json.load(open(idx))['at']   # 최근 달을 많이 못 받은 날은 새로 받았다고 적지 않는다
+    if short > len(fresh) * len(CODES) / 4 and ix: at = ix['at']   # 최근 달을 많이 못 받은 날은 새로 받았다고 적지 않는다
     json.dump(dict(at=at, last=last, since=use[-1], n=n, fail=fail), open(idx, 'w'))
 
 if __name__ == '__main__': main(sys.argv[1])

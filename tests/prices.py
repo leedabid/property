@@ -1,16 +1,17 @@
 """tools/prices.py 시험. 정부 서버 대신 받아 둔 raw/ 를 돌려준다.
 사용: git fetch origin prices && python tests/prices.py"""
-import sys, os, subprocess, tempfile, json, gzip, collections, contextlib, io
+import sys, os, datetime, subprocess, tempfile, json, gzip, collections, contextlib, io
 sys.dont_write_bytecode = True
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, f'{ROOT}/tools')
 import prices
 os.environ['DATA_GO_KR_KEY'] = 'x'
 
-def run(event, clock=None, fail=False):
+def run(event, clock=None, fail=False, today=False):
     """main 을 한 번 돌리고 (폴더, 달마다 받은 구 수, 전 index, 뒤 index, 받기 전 raw)를 돌려준다. clock 은 요청 하나에 흐르는 초"""
     d = tempfile.mkdtemp(); subprocess.run(f'git -C {ROOT} archive origin/prices raw p | tar x -C {d}', shell=True, check=True)
+    day = datetime.datetime.now(prices.KST) - datetime.timedelta(days=not today); ix = json.load(open(f'{d}/p/index.json')); ix['at'] = day.strftime('%Y-%m-%d 00:00'); json.dump(ix, open(f'{d}/p/index.json', 'w'))
     raw = lambda: {f[:6]: json.load(gzip.open(f'{d}/raw/{f}', 'rt')) for f in sorted(os.listdir(f'{d}/raw'))}
-    was, ix, n, t = raw(), json.load(open(f'{d}/p/index.json')), collections.Counter(), [0.0]
+    was, n, t = raw(), collections.Counter(), [0.0]
     def fetch(key, code, ym):
         n[ym] += 1; t[0] += clock or 0
         if fail: raise RuntimeError('HTTP 500')
@@ -22,8 +23,11 @@ def run(event, clock=None, fail=False):
 
 def area(d): a = json.load(open(f'{d}/p/area.json')); assert len(a['gu']) > 60 and '성남시' in a['city'], (len(a['gu']), list(a['city']))
 
-# 코드를 올린 때: 받지 않고 다시 쓰기만
-d, n, a, b, was, now = run('push'); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
+# 오늘 받은 뒤 코드를 올린 때: 받지 않고 다시 쓰기만
+d, n, a, b, was, now = run('push', today=True); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
+# 오늘 받은 뒤의 예약 실행: 아무것도 안 함. 아직 안 받은 날 코드를 올리면 받는다
+d, n, a, b, was, now = run('schedule', today=True); assert not n and a == b and was == now, (n, a, b)
+d, n, a, b, was, now = run('push'); assert len(n) >= 4 and b['at'] != a['at'], (n, a, b)
 # 매일: 최근 석 달과 옛 달 하나
 d, n, a, b, was, now = run('schedule'); assert len(n) >= 4 and min(n.values()) >= 1 and b['at'] != a['at'], (n, a, b); area(d)
 # 서버가 아주 느린 날: 45분에 멈추고, 못 받은 구는 지난 자료를 그대로 둔다
