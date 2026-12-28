@@ -3,6 +3,7 @@
 사용: DATA_GO_KR_KEY=... python tools/prices.py <지난 결과 폴더>
 지난 결과 폴더(prices 브랜치)의 raw/ 를 이어 쓰고, 앱이 읽는 p/<구>.json 과 p/index.json 을 새로 쓴다. d/<구>.json 은 받아 둔 기간(최대 3년)의 모든 거래.
 최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다. 옛 달은 하루에 한 달씩 다시 받는다.
+코드나 data/link.json 을 올려서 실행됐으면 새로 받지 않고 받아 둔 raw/ 로 결과만 다시 쓴다.
 """
 import sys, os, re, json, gzip, time, datetime, collections, statistics, urllib.parse, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -13,6 +14,7 @@ from match_reb import names, norm, like
 URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev'
 MONTHS, FRESH, KEEP = 36, 3, 5          # 보관할 달, 매일 다시 받는 달, 면적마다 남길 거래 수
 YEAR, JOBS, LIMIT = 12, 1500, 25 * 60  # p/ 에 쓰는 달, 한 번에 보낼 요청 수, 옛 달을 받는 시간(초). 넘으면 받은 데까지 올리고 다음 날 잇는다
+STOP = 45 * 60                          # 최근 석 달도 여기까지만 받는다. 서버가 아주 느린 날 작업 제한 시간(60분)에 걸려 받은 것까지 버리지 않게 한다
 CODES = ('11110 11140 11170 11200 11215 11230 11260 11290 11305 11320 11350 11380 11410 11440 11470 11500 11530 11545 11560 11590 11620 11650 11680 11710 11740 '
          '41111 41113 41115 41117 41131 41133 41135 41150 41171 41173 41192 41194 41196 41210 41220 41250 41271 41273 41281 41285 41287 41290 41310 41360 41370 41390 41410 41430 41450 '
          '41461 41463 41465 41480 41500 41550 41570 41590 41591 41593 41595 41597 41610 41630 41650 41670 41800 41820 41830').split()
@@ -129,6 +131,11 @@ def write(d, old, want):
     return n, last
 
 def main(d):
+    idx = f'{d}/p/index.json'
+    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and os.path.exists(idx):
+        ix = json.load(open(idx)); old = {f[:6]: json.load(gzip.open(f'{d}/raw/{f}', 'rt')) for f in os.listdir(f'{d}/raw')}
+        use = [ym for ym in sorted(old, reverse=True) if ym >= ix['since']]
+        ix['n'], ix['last'] = write(d, old, use); json.dump(ix, open(idx, 'w')); return
     key = os.environ.get('DATA_GO_KR_KEY', '').strip()
     if not key: sys.exit('DATA_GO_KR_KEY 비밀값이 없어요. 저장소 Settings > Secrets and variables > Actions 에 넣어 주세요.')
     key = key if '%' in key else urllib.parse.quote(key, safe='')
@@ -140,11 +147,12 @@ def main(d):
     # 직거래 표시를 담기 전에 받은 달은 한 번 더 받는다(어느 달이든 직거래는 있다)
     bare = {ym for ym in want if old[ym] and not any(len(x) > 8 for r in old[ym].values() for x in r)}
     again = want[FRESH + now.toordinal() % (MONTHS - FRESH)]             # 석 달이 지나 해제된 계약도 빠지게, 옛 달을 하루에 하나씩 돌아가며 다시 받는다
-    jobs = [(c, ym) for j, ym in enumerate(want) for c in CODES if j < FRESH or ym in bare or c not in old[ym]][:JOBS]
+    k = now.toordinal() * 7 % len(CODES); codes = CODES[k:] + CODES[:k]  # 시간이 모자란 날 늘 같은 구가 밀리지 않게 시작하는 구를 바꾼다
+    jobs = [(c, ym) for j, ym in enumerate(want) for c in codes if j < FRESH or ym in bare or c not in old[ym]][:JOBS]
     jobs += [(c, again) for c in CODES if (c, again) not in set(jobs)]
     bad = collections.Counter(); t0 = time.monotonic(); fresh = set(want[:FRESH]); late = collections.Counter()
     def one(j):
-        if j[1] not in fresh and time.monotonic() - t0 > LIMIT: late[j[1]] += 1; return j, None
+        if time.monotonic() - t0 > (STOP if j[1] in fresh else LIMIT): late[j[1]] += 1; return j, None
         try: return j, fetch(key, *j)
         except KeyProblem as e: return j, e
         except Exception as e: bad[str(e)[:60]] += 1; return j, None
@@ -156,13 +164,15 @@ def main(d):
         if ym in half: continue
         if isinstance(rows, KeyProblem): bad[str(rows)] += 1
         elif rows is not None: old[ym][c] = rows
-    fail = sum(bad.values()); print(f'요청 {len(jobs)}건, 실패 {fail}건, 다음으로 미룸 {sum(late.values())}건, {(time.monotonic() - t0) / 60:.0f}분', dict(bad))
+    fail = sum(bad.values()); print(f'요청 {len(jobs)}건, 실패 {fail}건, 다음으로 미룸 {sum(late.values())}건, {(time.monotonic() - t0) / 60:.0f}분', dict(bad), '못 받은 최근 달', {ym: n for ym, n in late.items() if ym in fresh})
     if fail > len(jobs) / 4: sys.exit('실패가 많아 지난 자료를 그대로 둡니다.')
     for f in os.listdir(f'{d}/raw'):
         if f[:6] not in want: os.remove(f'{d}/raw/{f}')
     for ym in want:
         with open(f'{d}/raw/{ym}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(old[ym], ensure_ascii=False, separators=(',', ':')).encode(), mtime=0))
     use = filled(old, want); n, last = write(d, old, use)
-    json.dump(dict(at=now.strftime('%Y-%m-%d %H:%M'), last=last, since=use[-1], n=n, fail=fail), open(f'{d}/p/index.json', 'w'))
+    at = now.strftime('%Y-%m-%d %H:%M'); short = sum(n for ym, n in late.items() if ym in fresh)
+    if short > len(fresh) * len(CODES) / 4 and os.path.exists(idx): at = json.load(open(idx))['at']   # 최근 달을 많이 못 받은 날은 새로 받았다고 적지 않는다
+    json.dump(dict(at=at, last=last, since=use[-1], n=n, fail=fail), open(idx, 'w'))
 
 if __name__ == '__main__': main(sys.argv[1])
