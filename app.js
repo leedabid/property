@@ -107,7 +107,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '' };
+const S = { view: 'home', ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -138,6 +138,12 @@ const TR = new Map();                // 단지 -> [[전용㎡(소수점 아래 �
 let TX = null;                       // 언제 받은 자료인지
 /* 건축물대장에서 찾은 공급면적: 단지 -> {전용㎡: [가장 작은 공급㎡, 가장 큰 공급㎡]}. 못 받으면 '확인 전'으로 둔다 */
 const SU = new Map(), AREAS = PRICES.replace('/prices/p/', '/areas/a/');
+/* 지역 고르기에 적는 구, 시, 동마다의 가격: 최근 반년 거래의 가운데값(만원) [전용 59㎡, 84㎡]. 처음 열 때 한 번 받고, 못 받으면 적지 않는다 */
+let AR = null, arBusy = false;
+function needAR() { if (AR || arBusy) return; arBusy = true; getJSON(PRICES + 'area.json').then((j) => { if (obj(j.gu) && obj(j.city)) AR = j; }).catch(() => {}).finally(() => { setTimeout(() => { arBusy = false; }, 30000); if (AR && S.over === 'reg' && !typing('#over')) drawOver(); }); }
+const arP = (x) => { const w = x && x[S.az]; return w > 0 ? `<small class="ap">${+(w / 10000).toFixed(1)}억</small>` : ''; };
+const arGu = (i, n = '') => AR && arP((AR.gu[IX.gu[i].c] || {})[n]);
+const arB = () => (AR ? `<div class="row between"><span class="sub">최근 반년 실거래의 가운데값이에요. 단지마다 크게 달라요.</span><div class="seg two" role="group" aria-label="가격을 볼 넓이">${['59㎡', '84㎡'].map((t, i) => `<button data-act="az" data-v="${i}" aria-label="전용 ${t}" aria-pressed="${S.az === i}">${t}</button>`).join('')}</div></div>` : '');
 const trGu = new Map(), trBusy = new Set();
 /* 마지막으로 받은 실거래가를 구마다 보관해 두고, 연결이 끊기거나 느릴 때 받은 날짜와 함께 보여 준다. OLD: 보관본을 쓰는 구 -> 받은 때 */
 const OLD = new Map(), KEEP = 4000, keptK = (i) => 'kept/' + IX.gu[i].c;
@@ -740,14 +746,14 @@ const byGu = (l) => { const g = new Map(); for (const a of l) { const i = +a.spl
 /* 구를 통째로 담았으면 칩 하나로 묶어 한 번에 뺄 수 있게 한다 */
 const selChips = () => byGu(picks()).map(([i, l]) => (l.length > 1 && l.length === IX.gu[i].d.length ? `<button data-act="drop" data-v="g${i}" aria-label="${esc(guName(i))} 전체 빼기">${esc(IX.gu[i].n)} 전체${ic(I.x, 16)}</button>` : l.map((a) => `<button data-act="drop" data-v="${a}" aria-label="${esc(areaOf(a).n)} 빼기">${esc(areaOf(a).n)}${ic(I.x, 16)}</button>`).join(''))).join('');
 const selRow = () => `<div class="row selr"><div class="sel">${selChips()}</div>${picks().length > 1 ? `<button class="link" data-act="areas">${picks().length}곳 정리</button>` : ''}</div>`;
-const areaChip = (a) => { const x = areaOf(a), on = picked(a); return `<button class="opt ck" data-act="flip" data-v="${a}" aria-pressed="${on}">${esc(x.n)} <small>${x.k}</small></button>`; };
+const areaChip = (a, p = '') => { const x = areaOf(a), on = picked(a); return `<button class="opt ck" data-act="flip" data-v="${a}" aria-pressed="${on}">${esc(x.n)} <small>${x.k}</small>${p}</button>`; };
 /* 지도 아래 목록. 지도가 움직이면 가운데에 있는 구의 동으로 바뀐다 */
 function pickPanel() {
   const l = picks(), g = S.fg; let head, list;
   if (g >= 0) {
     const all = guAreas(g), full = all.every(picked), rough = Object.values(BD.get(g) || {}).some((d) => d[2]);
     head = `<button class="link up" data-act="up">${ic(I.back, 18)}${esc(guName(g))}</button><button class="link" data-act="guall">${full ? '전체 빼기' : '전체 담기'}</button>`;
-    list = `<div class="wrap">${all.map(areaChip).join('')}</div>${rough ? '<span class="sub">점선으로 그린 경계는 실제와 조금 다를 수 있어요.</span>' : ''}`;
+    list = `<div class="wrap">${all.map((a) => areaChip(a)).join('')}</div>${rough ? '<span class="sub">점선으로 그린 경계는 실제와 조금 다를 수 있어요.</span>' : ''}`;
   } else {
     head = `<div class="seg wide">${['서울', '경기도'].map((t, i) => `<button data-act="psido" data-v="${i}" aria-pressed="${S.sido === i}">${t}</button>`).join('')}</div><span class="sub">지도나 목록에서 고르세요</span>`;
     list = `<div class="wrap">${IX.gu.map((x, i) => [x, i]).filter(([x]) => (x.sido === '서울') === (S.sido === 0)).map(([, i]) => { const n = guAreas(i).filter(picked).length; return `<button class="opt ck" data-act="spot" data-v="g${i}">${esc(guName(i))}${n ? ` <small class="n">${n}</small>` : ''}</button>`; }).join('')}</div>`;
@@ -1164,20 +1170,20 @@ const results = (l, act) => { FOUND = l; return `<div class="list">${l.map((o, i
 const field = (id, v, ph) => `<div style="padding:0 12px 10px;background:#fff"><input type="search" data-in="${id}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" enterkeyhint="search" autocomplete="off"></div>`;
 const kakaoMore = (l) => (K.on ? (l === null ? '<button class="btn" data-act="kfind">카카오에서 더 찾기</button>' : l === 0 ? '<span class="sub">카카오에서 찾는 중이에요.</span>' : l.length ? '' : '<span class="sub">카카오에서도 찾지 못했어요.</span>') : '');
 function oReg() {
-  let h = '';
+  let h = ''; if (IX) needAR();
   if (!IX) return `<div class="full"><div class="head" style="padding-right:8px"><h1>어느 지역을 볼까요?</h1>${closeB}</div><div class="body"><b>${S.err ? '단지 자료를 못 받았어요' : '동네 목록을 받고 있어요'}</b>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div></div>`;
   if (S.q.trim()) {
     const l = search(S.q);
     h = l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.kq || [])], 'found') + (l.length || (S.kq && S.kq.length) ? '' : `<span class="sub">${typed(S.q) ? '담긴 자료에는 없어요.' : '한 글자 넘게 적으면 찾아 드려요.'}</span>`) + (typed(S.q) ? kakaoMore(S.kq) : '');
   } else {
     const g = IX.gu, seoul = g.map((x, i) => [x, i]).filter(([x]) => x.sido === '서울'), gg = g.map((x, i) => [x, i]).filter(([x]) => x.sido !== '서울');
-    if (S.gu >= 0) h = `<div class="row"><button class="icon" data-act="gu" data-v="-1" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 class="grow" style="font-size:18px">${esc(guName(S.gu))}</h2><button class="link" data-act="guall">${guAreas(S.gu).every(picked) ? '모두 빼기' : '전체 담기'}</button></div>${S.ask ? '<span class="sub">동을 잘 모르면 전체 담기를 누르세요.</span>' : ''}<div class="wrap">${guAreas(S.gu).map(areaChip).join('')}</div>`;
-    else if (S.city) h = `<div class="row"><button class="icon" data-act="city" data-v="" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 style="font-size:18px">${esc(S.city)}</h2></div><div class="g2">${gg.filter(([x]) => x.city === S.city).map(([x, i]) => `<button class="tile" data-act="gu" data-v="${i}">${esc(x.n)}</button>`).join('')}</div>`;
+    if (S.gu >= 0) h = `<div class="row"><button class="icon" data-act="gu" data-v="-1" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 class="grow" style="font-size:18px">${esc(guName(S.gu))}</h2><button class="link" data-act="guall">${guAreas(S.gu).every(picked) ? '모두 빼기' : '전체 담기'}</button></div>${S.ask ? '<span class="sub">동을 잘 모르면 전체 담기를 누르세요.</span>' : ''}${arB()}<div class="wrap">${guAreas(S.gu).map((a) => areaChip(a, AR ? arGu(S.gu, areaOf(a).n) : '')).join('')}</div>`;
+    else if (S.city) h = `<div class="row"><button class="icon" data-act="city" data-v="" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 style="font-size:18px">${esc(S.city)}</h2></div>${arB()}<div class="g2">${gg.filter(([x]) => x.city === S.city).map(([x, i]) => `<button class="tile" data-act="gu" data-v="${i}">${esc(x.n)}${arGu(i) || ''}</button>`).join('')}</div>`;
     else {
       const rc = P.recent.map((k) => [k, findArea(k)]).filter((x) => x[1]);
       h = (K.on ? `<button class="btn pri row" style="justify-content:center" data-act="pickon">${ic(I.map)}지도를 보며 고르기</button>` : '') + (rc.length ? `<h2>최근 본 동네</h2><div class="tags">${S.ask ? '' : rc.map(([, a]) => `<button class="opt" style="padding:0 14px;background:var(--soft);color:var(--navy);border-color:var(--navy);font-weight:600" data-act="cdong" data-v="${a}">${esc(areaOf(a).n)}</button>`).join('')}${S.ask ? rc.map(([, a]) => areaChip(a)).join('') : ''}</div>` : '')
-        + (S.sido === 0 ? `<span class="sub">구를 누르세요. 실제 위치와 비슷하게 놓았어요.</span><div class="chips" style="grid-template-columns:repeat(7,1fr);gap:5px">${SEOUL.flat().map((t) => { const x = t && seoul.find(([y]) => y.n === (t === '중구' ? t : t + '구')); return x ? `<button class="tile" data-act="gu" data-v="${x[1]}">${t}</button>` : '<i></i>'; }).join('')}</div>`
-          : `<span class="sub">시·군을 누르세요. 가나다 순서예요.</span><div class="chips" style="grid-template-columns:repeat(4,1fr)">${[...new Set(gg.map(([x]) => x.city || x.n))].sort((a, b) => a.localeCompare(b, 'ko')).map((n) => { const x = gg.find(([y]) => !y.city && y.n === n); return x ? `<button class="tile" data-act="gu" data-v="${x[1]}">${n.replace(/[시군]$/, '')}</button>` : `<button class="tile" data-act="city" data-v="${n}">${n.replace(/시$/, '')}</button>`; }).join('')}</div>`)
+        + (S.sido === 0 ? `<span class="sub">구를 누르세요. 실제 위치와 비슷하게 놓았어요.</span>${arB()}<div class="chips gus">${SEOUL.flat().map((t) => { const x = t && seoul.find(([y]) => y.n === (t === '중구' ? t : t + '구')); return x ? `<button class="tile${t.length > 2 ? ' l3' : ''}" data-act="gu" data-v="${x[1]}">${t}${arGu(x[1]) || ''}</button>` : '<i></i>'; }).join('')}</div>`
+          : `<span class="sub">시·군을 누르세요. 가나다 순서예요.</span>${arB()}<div class="chips" style="grid-template-columns:repeat(4,1fr)">${[...new Set(gg.map(([x]) => x.city || x.n))].sort((a, b) => a.localeCompare(b, 'ko')).map((n) => { const x = gg.find(([y]) => !y.city && y.n === n); return x ? `<button class="tile" data-act="gu" data-v="${x[1]}">${n.replace(/[시군]$/, '')}${arGu(x[1]) || ''}</button>` : `<button class="tile" data-act="city" data-v="${n}">${n.replace(/시$/, '')}${AR ? arP(AR.city[n]) : ''}</button>`; }).join('')}</div>`)
         + (K.on || S.ask ? `<button class="btn row" style="justify-content:center" data-act="here">${ic(I.loc)}${S.ask ? '지금 있는 동네 담기' : '지금 있는 곳에서 보기'}</button>` : '');
     }
   }
@@ -1381,7 +1387,7 @@ const ACT = {
   fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
   cmp: (id) => { if (P.cmp[id]) delete P.cmp[id]; else if (favs().filter((x) => P.cmp[x]).length >= 3) say('비교는 3곳까지 할 수 있어요'); else P.cmp[id] = 1; save(); drawScreen(); },
   chk: (j) => { const c = CHK.map((_, k) => !!(info(S.det).c || [])[k]); c[j] = !c[j]; setInfo(S.det, { c }); },
-  sido: (v) => { S.sido = +v; S.gu = -1; S.city = ''; drawOver(); }, gu: (v) => { S.gu = +v; drawOver(); $('#over .body').scrollTop = 0; }, city: (v) => { S.city = v; drawOver(); },
+  az: (v) => { S.az = +v; drawOver(); }, sido: (v) => { S.sido = +v; S.gu = -1; S.city = ''; drawOver(); }, gu: (v) => { S.gu = +v; drawOver(); $('#over .body').scrollTop = 0; }, city: (v) => { S.city = v; drawOver(); },
   found: (i) => { const o = FOUND[i]; if (S.ask && !S.pick) askAt(o); else if (S.pick) pickFound(o); else if (o.id) goApt(o.id, o.gu); else goPlace(o); },
   wk: () => { S.over = 'work'; S.wq = ''; S.wkq = null; drawOver(); loadSearch().then(() => { if (S.over === 'work' && S.wq) drawOver(); }, () => {}); },
   wfound: async (i) => { const o = FOUND[i]; if (o.kakao) return startPin(o.t, o.lat, o.lng); if (o.id) { try { await loadGu(o.gu); } catch { return say('단지 자료를 못 받았어요'); } const c = AP.get(o.id); return setWork(o.t, c.lat, c.lng); } setWork(o.t, o.lat, o.lng); },
