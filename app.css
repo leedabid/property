@@ -214,3 +214,6 @@ i.no{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:
 @media (max-height:700px){.dh{padding-top:8px!important}.dh>.big,.dp .lt{display:none}.sheet{height:97%}.sheet .foot{padding:6px 16px}.sheet .foot .btn{min-height:44px}.sheet .tabs button{min-height:44px}}
 .bigtext .dh>.big,.bigtext .dp .lt{display:none}
 .nb{white-space:nowrap}
+.ap{display:block;font-size:12px;font-weight:600;letter-spacing:-.4px;color:var(--navy)}.opt[aria-pressed=true] .ap{color:inherit}.wrap .ap{display:inline;margin-left:4px}
+.gus{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.gus .ap{font-size:11px}.seg.two{flex:none}
+.bigtext .gus{gap:3px}.bigtext .gus .l3{font-size:12px;letter-spacing:-.6px}

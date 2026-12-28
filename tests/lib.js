@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..'), KEY = 'a'.repeat(32), PRICE = 'https://raw.githubusercontent.com/leedabid/property/prices/';
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const memo = new Map();
-const price = (f) => { if (!memo.has(f)) memo.set(f, process.env.PRICE_DIR ? fs.readFileSync(path.join(process.env.PRICE_DIR, f)) : execFileSync('git', ['show', 'origin/prices:' + f], { cwd: ROOT, maxBuffer: 1e8 })); return memo.get(f); };
+const price = (f) => { if (!memo.has(f)) memo.set(f, process.env.PRICE_DIR ? fs.readFileSync(path.join(process.env.PRICE_DIR, f)) : execFileSync('git', ['show', 'origin/prices:' + f], { cwd: ROOT, maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] })); return memo.get(f); };
 async function start() {
   let lag = 0, ver = 1;
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } setTimeout(() => { r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'text/plain', etag: `W/"v${ver}"` }); fs.createReadStream(f).pipe(r); }, lag); });

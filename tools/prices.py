@@ -4,7 +4,7 @@
 지난 결과 폴더(prices 브랜치)의 raw/ 를 이어 쓰고, 앱이 읽는 p/<구>.json 과 p/index.json 을 새로 쓴다. d/<구>.json 은 받아 둔 기간(최대 3년)의 모든 거래.
 최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다. 옛 달은 하루에 한 달씩 다시 받는다.
 """
-import sys, os, re, json, gzip, time, datetime, collections, urllib.parse, urllib.request, urllib.error
+import sys, os, re, json, gzip, time, datetime, collections, statistics, urllib.parse, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,6 +90,24 @@ def filled(old, want):
     n = next((j for j, ym in enumerate(want) if any(c not in old[ym] for c in CODES)), len(want))
     return want[:max(n, YEAR)]
 
+def middle(d, data, out, last):
+    """p/area.json: 구, 시, 동마다 최근 반년 거래의 가운데값(만원) [전용 59㎡, 84㎡]. 지역 고르기 화면에 쓴다. 직거래는 빼고 5건이 안 되면 0"""
+    ix = json.load(open(f'{data}/index.json'))['gu']; day = datetime.datetime.strptime(last, '%y%m%d') - datetime.timedelta(days=183); first = day.strftime('%y%m%d')
+    med = lambda v: round(statistics.median(v)) if len(v) >= 5 else 0
+    o = dict(gu={}, city={}); city = collections.defaultdict(lambda: ([], []))
+    for g in ix:
+        dong = {r[0]: g['d'][r[4]][0] for r in json.load(open(f"{data}/{g['c']}.json"))['rows']}; by = collections.defaultdict(lambda: ([], []))
+        for i, types in out.get(g['c'], {}).items():
+            for t in types.values():
+                for x in t:
+                    j = 0 if 57 <= x[4] < 62 else 1 if 82 <= x[4] < 87 else -1
+                    if j < 0 or x[3] or x[0] < first or i not in dong: continue
+                    by[dong[i]][j].append(x[1]); by[''][j].append(x[1])
+                    if g['city']: city[g['city']][j].append(x[1])
+        o['gu'][g['c']] = {n: [med(v[0]), med(v[1])] for n, v in by.items() if len(v[0]) >= 5 or len(v[1]) >= 5}
+    o['city'] = {n: [med(v[0]), med(v[1])] for n, v in city.items()}
+    json.dump(o, open(f'{d}/p/area.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+
 def write(d, old, want):
     """앱이 읽는 p/<구>.json(1년 거래 요약)과 d/<구>.json(모든 거래)을 쓴다. 거래: [계약일, 만원, 층, 직거래면 1, 전용㎡]"""
     for x in 'pd': os.makedirs(f'{d}/{x}', exist_ok=True)
@@ -106,6 +124,7 @@ def write(d, old, want):
             last = max([last] + [t[2][0] for t in o[i]]); direct += sum(x[3] for t in y.values() for x in t)
         n += len(o); json.dump(o, open(f'{d}/p/{gu}.json', 'w'), separators=(',', ':'))
         json.dump({i: {a: sorted(t, key=lambda x: x[0], reverse=True) for a, t in types.items()} for i, types in l.items()}, open(f'{d}/d/{gu}.json', 'w'), separators=(',', ':'))
+    middle(d, data, out, last)
     print(f'{len(want)}달 거래 {hit + miss:,}건 중 {hit:,}건을 연결. 1년 안에 거래된 단지 {n:,}곳. 1년 직거래 {direct:,}건. 가장 최근 계약일 {last}')
     return n, last
 

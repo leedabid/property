@@ -168,6 +168,16 @@ const T = {
     const chk = async (q) => { await p.waitForTimeout(150); const r = await p.evaluate((x) => { const w = document.querySelector(x).getBoundingClientRect(), l = [...document.querySelectorAll(x + ' .nb')]; return [l.length, l.filter((e) => e.getClientRects().length > 1 || e.getBoundingClientRect().right > w.right + 1).map((e) => e.textContent)]; }, q); assert.ok(r[0] > 0, q); assert.deepEqual(r[1], []); };
     await chk('#screen'); await tab(p, 'rank'); await chk('#screen'); await tab(p, 'fav'); await chk('#screen'); await p.evaluate((x) => openDet(x, 1), id); await chk('#over'); return p;
   },
+  async '지역 고르기에 동네 가격을 적고, 못 받으면 비운다'(o) {
+    const j = { gu: { ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => ['s' + String(i).padStart(2, '0'), { '': [0, 336000] }])), s11: { '': [91000, 124000], 상도1동: [0, 133300] } }, city: { 성남시: [100000, 150000] } }; let ok = true;
+    const net = async (r) => { if (!r.request().url().endsWith('p/area.json')) return false; await (ok ? r.fulfill({ body: JSON.stringify(j), contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }) : r.abort()); return true; };
+    const p = await o({ state: base({ big: true }), net }); await ready(p); await p.setViewportSize({ width: 360, height: 740 }); const c = await p.evaluate(() => IX.gu.findIndex((g) => g.c === 's11')); await p.evaluate(() => ask(1));
+    const tile = `[data-act=gu][data-v="${c}"]`; await p.waitForSelector(tile + ' .ap'); assert.match(await text(p, tile), /12\.4억/); assert.equal(await p.evaluate(() => document.querySelectorAll('.tile .ap').length), 25);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.tile,#over .body')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), []);
+    await p.click('[data-act=az][data-v="0"]'); assert.match(await text(p, tile), /9\.1억/); await p.click('[data-act=az][data-v="1"]'); await p.click(tile); assert.match(await text(p, '#over'), /상도1동 \d+\s*13\.3억/);
+    await p.click('[data-act=sido][data-v="1"]'); assert.match(await text(p, '[data-act=city][data-v=성남시]'), /15억/);
+    ok = false; const q = await o({ state: base(), net }); await ready(q); await q.evaluate(() => ask(1)); await q.waitForTimeout(300); assert.equal(await q.evaluate(() => document.querySelectorAll('.ap,[data-act=az]').length), 0); assert.deepEqual(q.errors, []); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
