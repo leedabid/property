@@ -163,6 +163,11 @@ const T = {
     const p = await o({ state: base() }); await ready(p); await p.click('[data-act=find]'); await p.fill('[data-in=q]', '양평역'); await p.waitForFunction(() => document.querySelectorAll('.list button').length > 1);
     const t = await text(p, '#over'); assert.match(t, /역 · 영등포구/); assert.match(t, /역 · 양평군/); return p;
   },
+  async '넓이의 숫자와 단위가 두 줄로 나뉘지 않고, 화면 밖으로 넘치지도 않는다'(o) {
+    const p = await o({ state: base({ big: true }) }); await ready(p); await p.setViewportSize({ width: 320, height: 720 }); const id = await p.evaluate(() => { const c = ranking().ok.filter(fits)[0].c; P.fav[c.id] = 1; return c.id; });
+    const chk = async (q) => { await p.waitForTimeout(150); const r = await p.evaluate((x) => { const w = document.querySelector(x).getBoundingClientRect(), l = [...document.querySelectorAll(x + ' .nb')]; return [l.length, l.filter((e) => e.getClientRects().length > 1 || e.getBoundingClientRect().right > w.right + 1).map((e) => e.textContent)]; }, q); assert.ok(r[0] > 0, q); assert.deepEqual(r[1], []); };
+    await chk('#screen'); await tab(p, 'rank'); await chk('#screen'); await tab(p, 'fav'); await chk('#screen'); await p.evaluate((x) => openDet(x, 1), id); await chk('#over'); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);

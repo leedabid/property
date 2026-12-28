@@ -211,5 +211,6 @@ i.no{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:
 #ctl.wide{display:grid;grid-template-columns:44px 44px}#ctl.wide button:first-child:nth-last-child(odd){grid-column:span 2;width:88px}
 .dl{table-layout:auto}.dl td .sub{display:block}
 /* 낮은 화면이나 큰 글씨에서는 단지 화면 위아래를 줄여 내용이 보일 자리를 남긴다 */
-@media (max-height:700px){.dh{padding-top:8px!important}.dh>.big,.dh .grow>.sub{display:none}.sheet{height:97%}.sheet .foot{padding:6px 16px}.sheet .foot .btn{min-height:44px}.sheet .tabs button{min-height:44px}}
-.bigtext .dh>.big,.bigtext .dh .grow>.sub{display:none}
+@media (max-height:700px){.dh{padding-top:8px!important}.dh>.big,.dp .lt{display:none}.sheet{height:97%}.sheet .foot{padding:6px 16px}.sheet .foot .btn{min-height:44px}.sheet .tabs button{min-height:44px}}
+.bigtext .dh>.big,.bigtext .dp .lt{display:none}
+.nb{white-space:nowrap}
