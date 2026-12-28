@@ -184,6 +184,21 @@ const T = {
     const c = await p.evaluate(() => { const r = pool().find((x) => /두산위브\s?트레지움/.test(x.n)); return r && { hh: r.hh, yr: r.yr, la: r.la ?? r.lat, ln: r.ln ?? r.lng }; });
     assert.ok(c, '사당3동에 없음'); assert.equal(c.hh, 451); assert.equal(c.yr, 2011); return p;
   },
+  async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
+    const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
+    const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
+    const back = () => p.evaluate(() => { UP.at = 0; document.dispatchEvent(new Event('visibilitychange')); });
+    await back(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => [UP.v, document.querySelector('#upd').hidden].join()), v + ',true');      // 바뀐 것이 없으면 그대로
+    await pick3(p); await p.evaluate(() => { view('rank'); openDet(cmpL()[0].id, 1); }); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { const l = TR.get(S.det); S.ty = String(l[l.length - 1][0]); drawOver(); document.querySelector('#over .body').scrollTop = 300; });
+    const look = () => p.evaluate(() => [S.view, S.over, S.det, S.tab, S.ty, document.querySelector('#over .body').scrollTop > 200].join('|')), was = await look();
+    o.bump(); await Promise.all([p.waitForNavigation(), back()]); await p.waitForFunction((n) => UP.v !== n && S.over === 'detail' && document.querySelector('#over .body').scrollTop > 200, v); assert.equal(await look(), was);
+    await p.evaluate(() => { S.over = ''; drawOver(); view('rank'); document.querySelector('#screen .body').scrollTop = 900; }); assert.ok(await p.evaluate(() => document.querySelector('#screen .body').scrollTop > 800));
+    o.bump(); await Promise.all([p.waitForNavigation(), back()]); await p.waitForFunction(() => S.view === 'rank' && document.querySelector('#screen .body').scrollTop > 800);      // 목록을 다 받은 뒤 보던 자리로
+    await p.evaluate(() => view('tools')); await p.fill('[data-in=ln] >> nth=0', '5'); await p.evaluate(() => document.activeElement.blur()); o.bump(); await back(); await p.waitForFunction(() => !document.querySelector('#upd').hidden); assert.equal(await p.inputValue('[data-in=ln] >> nth=0'), '5');
+    await Promise.all([p.waitForNavigation(), p.click('[data-act=renew]')]); await ready(p); await p.evaluate(() => openDet(favs()[0], 1));
+    await p.evaluate(() => { ACT.tab('4'); }); await p.fill('[data-in="i.memo"]', '남향'); o.bump(); const now = await p.evaluate(() => UP.v); await back(); await p.waitForFunction(() => !document.querySelector('#upd').hidden);      // 적던 중에는 새로 열지 않는다
+    assert.equal(await p.evaluate(() => UP.v), now); await Promise.all([p.waitForNavigation(), p.click('[data-act=renew]')]); await p.waitForFunction((n) => UP.v !== n && S.over === 'detail', now); assert.equal(await p.inputValue('[data-in="i.memo"]'), '남향'); return p;
+  },
   async '서비스 워커: 연결이 느리면 보관본으로 연다'(o) {
     const p = await o(); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(500);
     await o.slow(true); const t = Date.now(); try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 20000 }); await p.waitForSelector('#nav button', { timeout: 10000 }); } finally { await o.slow(false); }
@@ -192,7 +207,7 @@ const T = {
 };
 (async () => {
   const L = await start(), want = process.argv[2] || '', l = Object.entries(T).filter(([n]) => n.includes(want)); let bad = 0;
-  L.open.slow = L.slow;
+  L.open.slow = L.slow; L.open.bump = L.bump;
   const one = async ([n, f]) => { try { const p = await f(L.open); assert.deepEqual(p.errors, []); console.log('통과  ' + n); } catch (e) { bad++; console.log('실패  ' + n + '\n      ' + String(e.message).split('\n').slice(0, 6).join('\n      ')); } };
   const solo = l.filter(([n]) => n.startsWith('서비스')), q = l.filter((x) => !solo.includes(x));   // 서버를 일부러 느리게 하는 시험은 따로 돌린다
   await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) await one(q.shift()); })); for (const x of solo) await one(x);

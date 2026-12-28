@@ -6,7 +6,9 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const v = u.searchParams.get('v');
-  e.respondWith((async () => {
+  /* app.js 앞에 자기 버전을 적어 준다. 열려 있는 앱이 새 버전이 나왔는지 견줄 때 쓴다 */
+  const mark = async (r) => { const t = (r.headers.get('etag') || '').replace(/^W\/|"/g, ''); return !r.ok || !t || !u.pathname.endsWith('/app.js') ? r : new Response(`'use strict';self.APPV=${JSON.stringify(t)};${await r.text()}`, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }); };
+  e.respondWith((async () => mark(await (async () => {
     const c = await caches.open(C);
     if (v) { const hit = await c.match(e.request); if (hit) return hit; }
     const net = (async () => {
@@ -25,5 +27,5 @@ self.addEventListener('fetch', (e) => {
     if (!old) return net;
     e.waitUntil(net.catch(() => {}));
     return Promise.race([net.then((r) => (r.ok ? r : old), () => old), new Promise((ok) => setTimeout(ok, 4000, old))]);
-  })());
+  })()))());
 });
