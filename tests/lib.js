@@ -6,8 +6,8 @@ const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const memo = new Map();
 const price = (f) => { if (!memo.has(f)) memo.set(f, process.env.PRICE_DIR ? fs.readFileSync(path.join(process.env.PRICE_DIR, f)) : execFileSync('git', ['show', 'origin/prices:' + f], { cwd: ROOT, maxBuffer: 1e8 })); return memo.get(f); };
 async function start() {
-  let lag = 0;
-  const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } setTimeout(() => { r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'text/plain' }); fs.createReadStream(f).pipe(r); }, lag); });
+  let lag = 0, ver = 1;
+  const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } setTimeout(() => { r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'text/plain', etag: `W/"v${ver}"` }); fs.createReadStream(f).pipe(r); }, lag); });
   await new Promise((ok) => srv.listen(0, ok));
   const browser = await chromium.launch(), url = `http://localhost:${srv.address().port}/`;
   /* o.state: 저장된 기록(P), o.key: 카카오 키 있음, o.net: 실거래가 요청을 가로챌 때(true 를 돌려주면 직접 처리한 것) */
@@ -22,6 +22,6 @@ async function start() {
     await page.goto(url);
     return page;
   };
-  return { open, url, slow: (v) => { lag = v ? 15000 : 0; }, stop: async () => { await browser.close(); srv.close(); } };
+  return { open, url, bump: () => { ver++; }, slow: (v) => { lag = v ? 15000 : 0; }, stop: async () => { await browser.close(); srv.close(); } };
 }
 module.exports = { start, price };

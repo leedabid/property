@@ -1329,6 +1329,7 @@ function closeOver() {
   if (was === 'areas') redrawAreas();
 }
 const ACT = {
+  renew: () => { SS.set('apt.up', UP.t + '|' + Date.now()); renew(); }, renew0: () => { $('#upd').hidden = true; },
   view: (v) => view(v), ask: (v) => ask(+v), ask1: (v) => ask(+v, true), asknext: () => askNext(), askback: () => askBack(),
   want: (k) => { if (P.lv[k]) delete P.lv[k]; else P.lv[k] = 2; S.top = null; save(); drawScreen(); fill(); if (k === 'wk' && P.lv.wk && !P.work) ACT.wk(); },
   adv: () => { S.adv = !S.adv; drawScreen(); }, key0: () => { P.seenKey = true; save(); drawMap(); }, key1: () => { P.seenKey = false; save(); drawMap(); },
@@ -1478,6 +1479,48 @@ addEventListener('online', retryTr);
 history.replaceState({ b: 1 }, ''); history.pushState({ b: 2 }, '');
 addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, ''); return closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });
 
+/* ---------- 새 버전 ----------
+   폰에서는 앱을 다시 열어도 뒤에 남아 있던 옛 화면이 그대로 나올 때가 많다. 돌아올 때마다 서버의 app.js 가 바뀌었는지 보고,
+   아무것도 누르거나 적지 않았으면 보던 자리를 지키며 새로 열고, 그렇지 않으면 단추로 알린다. APPV 는 sw.js 가 app.js 앞에 붙여 준 지금 버전 */
+const UP = { v: self.APPV || '', at: 0, back: Date.now(), born: Date.now(), busy: false, touch: false }, SS = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); return true; } catch { return false; } } };
+const calm = () => !UP.touch && Date.now() - UP.back < 15000 && ['home', 'rank', 'fav', 'cmp', 'tools', 'map'].includes(S.view) && (!S.over || S.over === 'detail') && !S.pick && !S.pin && !typing('#app') && !($('#key') || {}).value;
+function renew() {
+  const y = (q) => { const b = document.querySelector(q + ' .body'); return b ? b.scrollTop : 0; }, d = S.over === 'detail' && AP.get(S.det);
+  SS.set('apt.back', JSON.stringify({ v: S.view, y: y('#screen'), more: S.more, ct: S.ct, cs: S.cs, rng: S.rng, scope: S.scope, d: d ? { id: d.id, gu: d.gu, tab: S.tab, ty: S.ty, dn: S.dn, y: y('#over') } : 0 }));
+  save(); location.reload();
+}
+async function newVer() {
+  if (UP.busy || document.hidden || Date.now() - UP.at < 20000) return; UP.busy = true; UP.at = Date.now();
+  const get = (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(15000) }).then((r) => { if (!r.ok) throw 0; return r; });
+  try {
+    const t = ((await get('app.js', { method: 'HEAD', cache: 'no-store' })).headers.get('etag') || '').replace(/^W\/|"/g, ''); if (!t) return;
+    if (!UP.v) UP.v = t;
+    const [last, when] = (SS.get('apt.up') || '|0').split('|'), fresh = t !== UP.v && !(last === t && Date.now() - when < 6e5);   // 새로 열어도 옛 파일이 오면 10분 동안은 되풀이하지 않는다
+    if (!fresh && !(t === UP.v && Date.now() - UP.born > 432e5 && calm())) return;                                              // 12시간 넘게 켜 둔 화면은 실거래가도 옛것이라 새로 연다
+    const [js] = await Promise.all(['app.js', 'app.css', location.pathname + location.search].map((u) => get(u, { cache: 'no-cache' }).then((r) => r.text())));
+    const got = /^'use strict';self\.APPV="([^"]*)"/.exec(js); if (got && got[1] !== t) { UP.at = 0; return; }                              // 연결이 느려 보관본이 왔다. 다음에 다시 본다
+    if (calm()) { if (SS.set('apt.up', t + '|' + Date.now())) renew(); } else if (fresh) { UP.t = t; $('#upd').hidden = false; }
+  } catch { /* 연결이 없으면 다음에 돌아올 때 다시 본다 */ } finally { UP.busy = false; }
+}
+/* 새로 열기 전에 보던 화면으로 돌아간다 */
+async function comeBack() {
+  const o = JSON.parse(SS.get('apt.back') || 'null'); SS.set('apt.back', null); if (!obj(o)) return;
+  for (const k of ['ct', 'cs', 'rng', 'scope']) if (o[k] !== undefined) S[k] = o[k];
+  const put = (q, y) => { const b = document.querySelector(q + ' .body'); if (b) b.scrollTop = y; }, v = ['rank', 'fav', 'cmp', 'tools', 'map', 'cond'].includes(o.v) ? o.v : 'home';
+  if (v === 'cmp') { await loadFavs(); while (S.favBusy) await new Promise((ok) => setTimeout(ok, 100)); }
+  if (UP.touch) return;                                                       // 그사이 다른 것을 눌렀으면 그대로 둔다
+  if (v !== 'home') { view(v); S.more = o.more || 30; if (v !== 'map') drawScreen(); } put('#screen', o.y);
+  if (obj(o.d)) {
+    await loadGu(o.d.gu); if (UP.touch || !AP.has(o.d.id)) return;
+    openDet(o.d.id, o.d.tab); S.ty = o.d.ty; S.dn = o.d.dn; const c = AP.get(o.d.id); await Promise.all([loadTr(c.gu), loadDeals(c.gu)]).catch(() => {});
+    if (!UP.touch && S.over === 'detail') { drawOver(); put('#over', o.d.y); }
+  }
+}
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { UP.touch = true; }, { capture: true, passive: true });
+const cameBack = () => { if (document.hidden) return; UP.back = Date.now(); UP.touch = false; newVer(); };
+document.addEventListener('visibilitychange', cameBack); addEventListener('pageshow', (e) => { if (e.persisted) cameBack(); });
+setTimeout(newVer, 6000); setInterval(newVer, 6e5);
+
 /* 어디서든 처음 그릴 때는 저장된 화면부터 보여 주고, 자료는 뒤이어 받는다 */
 async function boot() {
   drawNav(); if (S.view === 'map') kakaoStart(); else drawScreen();
@@ -1487,6 +1530,7 @@ async function boot() {
   if (S.view === 'map') view('map');
   else { if (!typing('#screen')) drawScreen(); if (S.over) drawOver(); if (S.view === 'fav') loadFavs(); fill(); if (S.view === 'home') loadFavs(); }   // 적고 있던 칸은 건드리지 않는다
   if (read(KK)) kakaoStart();
+  comeBack().catch(() => {});
 }
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
