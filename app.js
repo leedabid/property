@@ -753,7 +753,7 @@ function pickPanel() {
   if (g >= 0) {
     const all = guAreas(g), full = all.every(picked), rough = Object.values(BD.get(g) || {}).some((d) => d[2]);
     head = `<button class="link up" data-act="up">${ic(I.back, 18)}${esc(guName(g))}</button><button class="link" data-act="guall">${full ? '전체 빼기' : '전체 담기'}</button>`;
-    list = `<div class="wrap">${all.map(areaChip).join('')}</div>${rough ? '<span class="sub">점선으로 그린 경계는 실제와 조금 다를 수 있어요.</span>' : ''}`;
+    list = `<div class="wrap">${all.map((a) => areaChip(a)).join('')}</div>${rough ? '<span class="sub">점선으로 그린 경계는 실제와 조금 다를 수 있어요.</span>' : ''}`;
   } else {
     head = `<div class="seg wide">${['서울', '경기도'].map((t, i) => `<button data-act="psido" data-v="${i}" aria-pressed="${S.sido === i}">${t}</button>`).join('')}</div><span class="sub">지도나 목록에서 고르세요</span>`;
     list = `<div class="wrap">${IX.gu.map((x, i) => [x, i]).filter(([x]) => (x.sido === '서울') === (S.sido === 0)).map(([, i]) => { const n = guAreas(i).filter(picked).length; return `<button class="opt ck" data-act="spot" data-v="g${i}">${esc(guName(i))}${n ? ` <small class="n">${n}</small>` : ''}</button>`; }).join('')}</div>`;
