@@ -25,6 +25,8 @@ def area(d): a = json.load(open(f'{d}/p/area.json')); assert len(a['gu']) > 60 a
 
 # 오늘 받은 뒤 코드를 올린 때: 받지 않고 다시 쓰기만
 d, n, a, b, was, now = run('push', today=True); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
+# 실거래에 이름 하나로 신고되는 단지(올림픽파크포레온 1~4단지)는 모두에 붙고, 섞였을 수 있다고 표시한다
+l = [json.load(open(f'{d}/p/s01.json')).get(i) for i in ('w1428384209', 'w1428384215', 'w1428384208', 'w628196160')]; assert l[0] and all(x == l[0] for x in l) and 'w628196160' in b['mix']
 # 오늘 받은 뒤의 예약 실행: 아무것도 안 함. 아직 안 받은 날 코드를 올리면 받는다
 d, n, a, b, was, now = run('schedule', today=True); assert not n and a == b and was == now, (n, a, b)
 d, n, a, b, was, now = run('push'); assert len(n) >= 4 and b['at'] != a['at'], (n, a, b)

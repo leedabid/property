@@ -3,7 +3,7 @@
 사용: DATA_GO_KR_KEY=... python tools/prices.py <지난 결과 폴더>
 지난 결과 폴더(prices 브랜치)의 raw/ 를 이어 쓰고, 앱이 읽는 p/<구>.json 과 p/index.json 을 새로 쓴다. d/<구>.json 은 받아 둔 기간(최대 3년)의 모든 거래.
 최근 석 달은 날마다 다시 받는다: 신고 기한이 계약 뒤 30일이고, 나중에 해제되는 계약도 있다. 옛 달은 하루에 한 달씩 다시 받는다.
-오늘 이미 받았으면 새로 받지 않는다: 예약 실행은 그냥 끝내고, 코드나 data/link.json 을 올려서 실행됐으면 받아 둔 raw/ 로 결과만 다시 쓴다.
+오늘 이미 받았으면 새로 받지 않는다: 예약 실행은 그냥 끝내고, 코드나 data/link.json, data/deals.json 을 올려서 실행됐으면 받아 둔 raw/ 로 결과만 다시 쓴다.
 """
 import sys, os, re, json, gzip, time, datetime, collections, statistics, urllib.parse, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -62,8 +62,13 @@ def months(today, n):
         out.append(f'{y}{m:02d}'); y, m = (y, m - 1) if m > 1 else (y - 1, 12)
     return out
 
-def attach(link, raw, year):
-    """지번으로 단지를 찾는다. 한 지번에 단지가 여럿이면 이름이 가장 비슷한 하나에만 붙이고, 이름도 준공연도도 다르면 붙이지 않는다"""
+def attach(link, raw, year, same={}):
+    """지번으로 단지를 찾는다. 한 지번에 단지가 여럿이면 이름이 가장 비슷한 하나에만 붙이고, 이름도 준공연도도 다르면 붙이지 않는다.
+    same(data/deals.json, tools/match_deals.py)에 지번과 이름이 함께 적힌 거래는 거기 적힌 단지 모두에 붙인다"""
+    own = collections.defaultdict(list)
+    for gu, l in same.items():
+        for i, (_, *keys) in l.items():
+            for k in keys: own[k].append((gu, i))
     at = collections.defaultdict(list)
     for gu, l in link.items():
         for i, (n, *keys) in l.items():
@@ -72,6 +77,10 @@ def attach(link, raw, year):
     for code, rows in raw:
         for umd, jibun, apt, ar, day, won, fl, built, *direct in rows:
             c = at.get(f'{code[:4]}|{umd}|{jibun}', [])
+            if o := own.get(f'{code[:4]}|{umd}|{jibun}|{apt}'):
+                hit += 1; x = [day, won, fl, 1 if direct else 0, ar]     # 여러 단지에 같은 것을 담는다. middle() 이 한 번만 센다
+                for gu, i in o: out[gu][i][int(ar)].append(x)
+                continue
             if len(c) > 1:
                 s = sorted(((like(x[2], names(apt)), x) for x in c), key=lambda t: -t[0]); c = [s[0][1]] if s[0][0] > s[1][0] else []
             if c and built and year.get(c[0][1]) and abs(built - year[c[0][1]]) > 2 and not like(c[0][2], names(apt)): c = []
@@ -97,13 +106,15 @@ def middle(d, data, out, last):
     ix = json.load(open(f'{data}/index.json'))['gu']; day = datetime.datetime.strptime(last, '%y%m%d') - datetime.timedelta(days=183); first = day.strftime('%y%m%d')
     med = lambda v: round(statistics.median(v)) if len(v) >= 5 else 0
     o = dict(gu={}, city={}); city = collections.defaultdict(lambda: ([], []))
+    seen = set()
     for g in ix:
         dong = {r[0]: g['d'][r[4]][0] for r in json.load(open(f"{data}/{g['c']}.json"))['rows']}; by = collections.defaultdict(lambda: ([], []))
         for i, types in out.get(g['c'], {}).items():
             for t in types.values():
                 for x in t:
                     j = 0 if 57 <= x[4] < 62 else 1 if 82 <= x[4] < 87 else -1
-                    if j < 0 or x[3] or x[0] < first or i not in dong: continue
+                    if j < 0 or x[3] or x[0] < first or i not in dong or id(x) in seen: continue
+                    seen.add(id(x))
                     by[dong[i]][j].append(x[1]); by[''][j].append(x[1])
                     if g['city']: city[g['city']][j].append(x[1])
         o['gu'][g['c']] = {n: [med(v[0]), med(v[1])] for n, v in by.items() if len(v[0]) >= 5 or len(v[1]) >= 5}
@@ -115,7 +126,8 @@ def write(d, old, want):
     for x in 'pd': os.makedirs(f'{d}/{x}', exist_ok=True)
     data = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../data')
     link = json.load(open(f'{data}/link.json')); year = {r[0]: r[7] for gu in link for r in json.load(open(f'{data}/{gu}.json'))['rows']}
-    out, hit, miss = attach(link, [(c, r) for ym in want for c, r in old[ym].items()], year)
+    same = json.load(open(f'{data}/deals.json')); mix = [i for l in same.values() for i, x in l.items() if x[0]]
+    out, hit, miss = attach(link, [(c, r) for ym in want for c, r in old[ym].items()], year, same)
     n = 0; last = ''; direct = 0; first = want[min(len(want), YEAR) - 1][2:] + '01'
     for gu, l in out.items():
         o = {}
@@ -128,7 +140,7 @@ def write(d, old, want):
         json.dump({i: {a: sorted(t, key=lambda x: x[0], reverse=True) for a, t in types.items()} for i, types in l.items()}, open(f'{d}/d/{gu}.json', 'w'), separators=(',', ':'))
     middle(d, data, out, last)
     print(f'{len(want)}달 거래 {hit + miss:,}건 중 {hit:,}건을 연결. 1년 안에 거래된 단지 {n:,}곳. 1년 직거래 {direct:,}건. 가장 최근 계약일 {last}')
-    return n, last
+    return n, last, mix
 
 def main(d):
     idx = f'{d}/p/index.json'; now = datetime.datetime.now(KST); how = os.environ.get('GITHUB_EVENT_NAME')
@@ -136,7 +148,7 @@ def main(d):
     if ix.get('at', '')[:10] == now.strftime('%Y-%m-%d') and how in ('push', 'schedule'):
         if how == 'schedule': print('오늘 이미 받았어요:', ix['at']); return
         old = {f[:6]: json.load(gzip.open(f'{d}/raw/{f}', 'rt')) for f in os.listdir(f'{d}/raw')}
-        ix['n'], ix['last'] = write(d, old, [ym for ym in sorted(old, reverse=True) if ym >= ix['since']]); json.dump(ix, open(idx, 'w')); return
+        ix['n'], ix['last'], ix['mix'] = write(d, old, [ym for ym in sorted(old, reverse=True) if ym >= ix['since']]); json.dump(ix, open(idx, 'w')); return
     key = os.environ.get('DATA_GO_KR_KEY', '').strip()
     if not key: sys.exit('DATA_GO_KR_KEY 비밀값이 없어요. 저장소 Settings > Secrets and variables > Actions 에 넣어 주세요.')
     key = key if '%' in key else urllib.parse.quote(key, safe='')
@@ -171,9 +183,9 @@ def main(d):
         if f[:6] not in want: os.remove(f'{d}/raw/{f}')
     for ym in want:
         with open(f'{d}/raw/{ym}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(old[ym], ensure_ascii=False, separators=(',', ':')).encode(), mtime=0))
-    use = filled(old, want); n, last = write(d, old, use)
+    use = filled(old, want); n, last, mix = write(d, old, use)
     at = now.strftime('%Y-%m-%d %H:%M'); short = collections.Counter(ym for (c, ym), rows in done if ym in fresh and not isinstance(rows, list))
     if max(short.values(), default=0) > len(CODES) / 4 and ix: at = ix['at']   # 최근 석 달 가운데 한 달이라도 많이 못 받은 날은 새로 받았다고 적지 않고 다음 예약 때 다시 받는다
-    json.dump(dict(at=at, last=last, since=use[-1], n=n, fail=fail), open(idx, 'w'))
+    json.dump(dict(at=at, last=last, since=use[-1], n=n, fail=fail, mix=mix), open(idx, 'w'))
 
 if __name__ == '__main__': main(sys.argv[1])
