@@ -185,6 +185,14 @@ const T = {
     await g.click('#panel [data-act=az][data-v="0"]'); assert.doesNotMatch(await text(g, '#panel'), /13\.3억/); assert.deepEqual(g.errors, []);
     ok = false; const q = await o({ state: base(), net }); await ready(q); await q.evaluate(() => ask(1)); await q.waitForTimeout(300); assert.equal(await q.evaluate(() => document.querySelectorAll('.ap,[data-act=az]').length), 0); assert.deepEqual(q.errors, []); return p;
   },
+  async '실거래 탭에서 근처의 비슷한 집을 보고, 뒤로 가면 보던 단지로 돌아온다'(o) {
+    const p = await o({ state: base({ big: true, areas: ['동작구|상도1동'] }) }); await ready(p); await p.setViewportSize({ width: 360, height: 740 });
+    const id = await p.evaluate(() => [...AP.values()].filter((c) => TR.has(c.id) && inArea(c.area).length && vAlike(c, TR.get(c.id)[0]).split('nr"').length > 4)[0].id); await p.evaluate((x) => { openDet(x, 1); S.ty = TR.get(x)[0][0]; drawOver(); }, id); await p.waitForSelector('#over .nr');
+    const bad = await p.evaluate((x) => { const c = AP.get(x), t = TR.get(x)[0], w = rep(t).won; return [...document.querySelectorAll('.nr')].filter((e) => { const y = AP.get(e.dataset.v), q = typeOf(y.id, e.dataset.k); return y === c || dist(c, y) > 1500 || Math.abs(midM2(q) - midM2(t)) > 3 || Math.abs(rep(q).won - w) > w * .2 || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.innerText); }, id); assert.deepEqual(bad, []);
+    const at = await p.evaluate(() => { document.querySelector('.nr').scrollIntoView({ block: 'center' }); return $('#over .body').scrollTop; }), to = await p.evaluate(() => document.querySelector('.nr').dataset.v); await p.click('#over .nr');
+    assert.deepEqual(await p.evaluate(() => [S.det, $('#over .body').scrollTop]), [to, 0]); assert.match(await text(p, '#over .hop'), /다시 보기/); await p.goBack(); await p.waitForFunction((x) => S.det === x, id); assert.ok(Math.abs(await p.evaluate(() => $('#over .body').scrollTop) - at) < 3); assert.equal(await p.evaluate(() => document.querySelectorAll('.hop').length), 0);
+    await p.click('#over .nr'); await p.click('#over .hop'); assert.equal(await p.evaluate(() => S.det), id); await p.click('#over .nr'); await p.click('#over .icon[data-act=close]'); assert.equal(await p.evaluate(() => S.over), ''); assert.deepEqual(p.errors, []); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
