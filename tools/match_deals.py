@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from match_reb import norm
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../data')
-base = lambda n: norm(re.sub(r'제?\d+\s*(?=단지)', '', re.sub(r'\([^)]*\)', '', n or '')))
-num = lambda n: (re.findall(r'(\d+)\s*단지', n) or [''])[-1].lstrip('0')
+base = lambda n: norm(re.sub(r'제?\d+(\s*[,~·]\s*\d+)*\s*(?=단지)', '', re.sub(r'\([^)]*\)', '', n or '')))
+num = lambda n: (re.findall(r'(?<![\d,~·])(\d+)\s*단지', n) or [''])[-1].lstrip('0')      # '1,2단지' 는 한 단지의 번호가 아니다
 dist = lambda a, b: math.hypot((a['la'] - b['la']) * 111000, (a['ln'] - b['ln']) * 88500)
 
 # 한 번 더 볼 때 쓰는 이름: '마을', '주공', 동 이름, 숫자를 뗀다. 숫자는 same() 이 따로 본다
