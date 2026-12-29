@@ -83,7 +83,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 /* 카카오 로고를 가리지 않도록 카드는 지도 아래에 둔다. 높이를 고정해 지도가 흔들리지 않게 한다 */
 #panel{flex:none;height:126px;padding:8px 14px;background:#fff;border-top:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden}
 #panel b.t{font-size:16px;line-height:1.35;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#panel .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#panel .won1{color:var(--ink);font-weight:600}
 .at{position:relative;width:0;height:0}.at>button{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}.at.up>button{transform:translate(-50%,-100%)}
 .lb{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:40px;min-height:40px;padding:0;border:0;background:none;white-space:nowrap}
 .lb .c{display:flex;align-items:stretch;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 2px 6px rgba(20,32,58,.22)}
@@ -187,6 +187,7 @@ select{min-height:44px;padding:0 10px;border:1px solid #8993A8;border-radius:9px
 .mkey i.dash{border:1.5px dashed #7A849B}.mkey .link{min-height:36px;padding:0;margin-left:auto}
 /* 큰 글씨. 지도 자체를 키우면 누른 자리가 어긋나므로 지도 밖 화면과 이름표 안쪽만 키운다 */
 .bigtext :is(#screen,#nav,#over,#topbar,#panel,#toast,#upd,.lb .c){zoom:1.2}
+.bigtext #panel:not(.pick){min-height:150px}.bigtext :is(#panel .won1,#panel>b.t){white-space:normal}
 .bigtext #ctl button{font-size:15px}
 .bigtext .cl{font-size:14px}.bigtext .cl b{font-size:17px}.bigtext .cl.slim b{font-size:14.5px}
 .rgh{min-height:36px}.rgh b{margin-left:4px;color:var(--navy)}.rgh .link{min-height:36px;flex:none}

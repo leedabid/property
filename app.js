@@ -773,9 +773,10 @@ function panel(A) {
   if (S.err) return `<div class="warn"><span>${esc(S.err)}. 연결을 확인해 주세요.</span><button class="link" data-act="reload">다시 받기</button></div>`;
   const c = AP.get(S.sel);
   if (c) {
-    const r = evalC(c), bg = badge(r);
+    /* 가격이 잘리지 않게 한 줄을 따로 준다. 동 이름과 초등학교 거리는 단지 화면에 있다 */
+    const r = evalC(c), bg = badge(r), pr = priceT(c.id), at = `${esc(areaOf(c.area).n)} · ${esc(basic(c))}`;
     const l = r.out ? '조건 밖: ' + r.out : !r.N && !r.ask ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수 계산 중이에요' : r.hold ? '확인 필요: ' + r.hold : r.ask ? `확인 필요: ${r.ask} 자료가 없어 조건에 맞는지 몰라요` : r.s === null ? '점수 없음' : r.n < r.N ? `${r.N}개 중 ${r.n}개 항목으로 계산` : `${r.N}개 항목 모두 반영`;
-    return `<div class="row"><div class="grow"><b class="t">${esc(c.s)}</b><div class="sub">${esc(areaOf(c.area).n)} · ${esc(basic(c))}${priceT(c.id) ? ' · ' + esc(priceT(c.id)) : ''}</div><div class="sub">${S.hill ? `단지 길 경사 평균 ${c.sl}% · ${hill(c)[2]} (참고용)` : `${esc(c.stN)} ${m(c.st)} · ${esc(c.scN)} ${m(c.sc)}`}</div></div>${bg && !r.out ? `<span class="big ${bg[1]}">${bg[0]}</span>` : ''}<button class="icon" data-act="unsel" aria-label="닫기">${ic(I.x)}</button></div><div class="row"><span class="grow" style="font-size:13px;font-weight:600">${esc(l)}</span><button class="btn pri" style="min-height:40px" data-act="det" data-v="${esc(c.id)}">자세히</button></div>`;
+    return `<div class="row"><div class="grow"><b class="t">${esc(c.s)}</b>${pr ? `<div class="sub won1">${esc(pr).split(' · ').map((x) => `<span class="nb">${x}</span>`).join(' · ')}</div>` : `<div class="sub">${at}</div>`}<div class="sub">${S.hill ? `단지 길 경사 평균 ${c.sl}% · ${hill(c)[2]} (참고용)` : pr ? [...new Set([esc(basic(c)), `${esc(c.stN)} ${m(c.st)}`])].join(' · ') : `${esc(c.stN)} ${m(c.st)} · ${esc(c.scN)} ${m(c.sc)}`}</div></div>${bg && !r.out ? `<span class="big ${bg[1]}">${bg[0]}</span>` : ''}<button class="icon" data-act="unsel" aria-label="닫기">${ic(I.x)}</button></div><div class="row"><span class="grow" style="font-size:13px;font-weight:600">${esc(l)}</span><button class="btn pri" style="min-height:40px" data-act="det" data-v="${esc(c.id)}">자세히</button></div>`;
   }
   if (!K.on) return A ? `<b class="t">${esc(guName(A.g))} ${esc(A.n)} · 단지 ${A.k}곳</b><span class="sub">지도 없이도 추천 목록은 볼 수 있어요.</span><button class="btn pri" style="min-height:42px" data-act="view" data-v="rank">추천 목록 보기</button>` : '<b class="t">동네를 먼저 골라 주세요</b><button class="btn pri" data-act="reg">동네 고르기</button>';
   const z = K.map ? K.map.getLevel() : 4;
@@ -786,7 +787,7 @@ function panel(A) {
   if (!nCond()) return `<b class="t">${esc(A.n)} · 단지 ${A.k}곳</b><span class="sub">조건을 고르면 점수로 추천해 드려요.</span><button class="btn pri" style="min-height:42px" data-act="view" data-v="cond">조건 고르기</button>`;
   const rs = inArea(S.area).map(evalC), wait = rs.filter((r) => r.wait).length, lost = rs.some((r) => r.n + r.wait < r.N), ok = rs.filter(fits), ask = rs.filter((r) => r.ask && !r.hold).length;
   if (wait) return `<b class="t">${esc(A.n)} 점수를 매기는 중이에요</b><div class="bar"><i style="width:${Math.round(100 * (rs.length - wait) / rs.length)}%;background:var(--navy)"></i></div><span class="sub">${rs.length}곳 중 ${rs.length - wait}곳 끝. 기다리는 동안 단지를 눌러 볼 수 있어요.</span>`;
-  return `<b class="t">${esc(A.n)} · 조건에 맞는 단지 ${ok.length}곳${ask ? ` · 확인 필요 ${ask}곳` : ''}</b>${(P.fl.price || P.fl.py) && trLost([A.g]) ? '<div class="warn" style="padding:0 6px 0 12px"><span>실거래가를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retr">다시 받기</button></div>' : OLD.has(A.g) ? oldT([A.g]) : lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${S.only ? '조건에 안 맞는 단지는 지도에서 숨겼어요.' : !ok.length && !picks().length ? '어떤 조건 때문인지, 가까운 어디에 있는지 찾아 드려요.' : ask ? '점선 이름표(?)는 자료가 없어 조건에 맞는지 모르는 곳이에요.' : drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '지역 빼기' : '+ 지역 담기'}</button>${rankB(!ok.length && !picks().length)}</div>`;
+  return `<b class="t">${esc(A.n)} · 맞는 단지 ${ok.length}곳${ask ? ` · 확인 필요 ${ask}곳` : ''}</b>${(P.fl.price || P.fl.py) && trLost([A.g]) ? '<div class="warn" style="padding:0 6px 0 12px"><span>실거래가를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retr">다시 받기</button></div>' : OLD.has(A.g) ? oldT([A.g]) : lost ? '<div class="warn" style="padding:0 6px 0 12px"><span>일부 시설 개수를 못 받았어요.</span><button class="link" style="min-height:32px" data-act="retry">다시 받기</button></div>' : `<span class="sub">${S.only ? '조건에 안 맞는 단지는 지도에서 숨겼어요.' : !ok.length && !picks().length ? '어떤 조건 때문인지, 가까운 어디에 있는지 찾아 드려요.' : ask ? '점선 이름표(?)는 자료가 없어 확인이 필요해요.' : drawLabels.small > 2 ? '숫자만 보이는 곳은 확대하면 이름이 나와요.' : '이름표를 누르면 단지 정보가 보여요.'}</span>`}<div class="row"><button class="btn" style="min-height:42px" data-act="flip" data-v="${S.area}" aria-pressed="${picked(S.area)}">${picked(S.area) ? '지역 빼기' : '+ 지역 담기'}</button>${rankB(!ok.length && !picks().length)}</div>`;
 }
 
 const endT = (k, v) => ({ s: v + '%', w: v + 'km' }[D[k].k] || m(v));
@@ -1331,7 +1332,7 @@ function view(v) {
   if (v !== 'map') fill();
   const first = v === 'map' && !S.area && !P.last && !picks().length;
   if (first && read(KK) && K.state !== 'key') S.want = true;
-  else if (first) { S.over = 'reg'; if (IX) loadSearch().then(drawOver, () => {}); }
+  else if (first) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; if (IX) loadSearch().then(drawOver, () => {}); }
   draw();
   if (v === 'map') { kakaoStart(); openMap(); if (S.want && K.on) openPick(); }
   if (v === 'fav') loadFavs();
