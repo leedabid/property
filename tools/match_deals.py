@@ -15,6 +15,16 @@ base = lambda n: norm(re.sub(r'제?\d+\s*(?=단지)', '', re.sub(r'\([^)]*\)', '
 num = lambda n: (re.findall(r'(\d+)\s*단지', n) or [''])[-1].lstrip('0')
 dist = lambda a, b: math.hypot((a['la'] - b['la']) * 111000, (a['ln'] - b['ln']) * 88500)
 
+# 한 번 더 볼 때 쓰는 이름: '마을', '주공', 동 이름, 숫자를 뗀다. 숫자는 same() 이 따로 본다
+def bare(n, umd):
+    n = re.sub(r'마을|주공|\d+', '', base(n)); d = re.sub(r'\d', '', umd.split()[-1])[:-1]
+    return {x for x in (n, n.replace(d, '', 1)) if len(x) > 1}
+nos = lambda n: set(re.findall(r'\d+', re.sub(r'\([^)]*\)', '', n)))
+def same(a, l):
+    """거래에 적힌 숫자는 지도 이름에도 있어야 하고, 지도의 '2차'는 거래에도 있어야 한다. 1은 자주 빠지므로 봐준다"""
+    d = set().union(*map(nos, l)) - {'1'}; cha = set(re.findall(r'(\d+)\s*차', a)) - {'1'}
+    return d <= nos(a) and cha <= d
+
 def load(prices):
     link = json.load(open(f'{DATA}/link.json')); apt = []
     for g in json.load(open(f'{DATA}/index.json'))['gu']:
@@ -29,20 +39,26 @@ def load(prices):
 
 def find(todo, known, deal, built, taken):
     """todo 의 단지마다 (구, 법정동, 이름). known 은 이미 지번을 아는 단지, taken 은 이미 쓰인 지번"""
-    out = {}; cell = collections.defaultdict(list)
+    out = {}; cell = collections.defaultdict(list); near = collections.defaultdict(list)
+    for k in deal:
+        if not any(f'{k[0]}|{k[1]}|{j}' in taken for j, _ in deal[k]): near[k[:2]].append(k)
     for a in known: cell[int(a['la'] * 80), int(a['ln'] * 80)].append(a)
     for a in todo:
         y, x = int(a['la'] * 80), int(a['ln'] * 80)
         l = sorted((dist(a, b), i, b) for i, b in enumerate(b for p in (-1, 0, 1) for q in (-1, 0, 1) for b in cell[y + p, x + q]))[:12]
         umd = {tuple(k.split('|')[:2]) for d, _, b in l if d < 1200 for k in b['keys']}
-        c = [(*u, a['b']) for u in umd if len(a['b']) > 2 and (*u, a['b']) in deal]
-        c = [k for k in c if not any(f'{k[0]}|{k[1]}|{j}' in taken for j, _ in deal[k])]
+        c = [k for u in umd for k in near[u] if len(a['b']) > 2 and k[2] == a['b']] or [k for u in umd for k in near[u] if bare(a['n'], u[1]) & bare(k[2], u[1]) and same(a['n'], [n for _, n in deal[k]])]
         if len(c) == 1 and (not a['yr'] or abs(built[c[0]].most_common(1)[0][0] - a['yr']) <= 1): out[a['id']] = c[0]
     by = collections.defaultdict(list)
     for a in todo:
         if a['id'] in out: by[out[a['id']]].append(a)
+    for k, l in list(by.items()):                                    # 이름이 똑같은 곳이 있으면 비슷한 곳은 뺀다
+        if any(a['b'] == k[2] for a in l): by[k] = [a for a in l if a['b'] == k[2]]
+        elif len(l) > 1: by[k] = []
+        for a in l:
+            if a not in by[k]: del out[a['id']]
     for k, l in by.items():                                          # 같은 이름이 멀리 떨어져 있으면 다른 단지일 수 있다
-        if max(dist(a, b) for a in l for b in l) > 1000:
+        if l and max(dist(a, b) for a in l for b in l) > 1000:
             for a in l: del out[a['id']]
     return out
 
@@ -67,7 +83,7 @@ def main(prices, write):
             use = {x: c for x, c in deal[k].items() if num(x[1]) == num(a['n'])}; mix = 0
             if not use: use = {x: c for x, c in deal[k].items() if not num(x[1]) or not num(a['n'])}; mix = 1   # 실거래나 지도 한쪽에만 번호가 있다
             lot = [0] if not use else [int(re.sub(r'\D', '', j.split('-')[0]) or 0) for j, _ in use]
-            if not use or max(lot) - min(lot) > 15: continue         # 번지가 멀리 떨어져 있으면 이름만 같은 다른 단지일 수 있다
+            if not use or max(lot) - min(lot) > (15 if len({num(n) for _, n in use}) < 2 else 60): continue         # 번지가 멀리 떨어져 있으면 이름만 같은 다른 단지일 수 있다
             new[a['gu']][a['id']] = [int(mix or len([b for b in l if num(b['n']) == num(a['n'])]) > 1), *sorted(f'{k[0]}|{k[1]}|{j}|{n}' for j, n in use)]
             if not a['yr']: year[a['id']] = built[k].most_common(1)[0][0]
             print(sum(use.values()), a['n'], new[a['gu']][a['id']])
