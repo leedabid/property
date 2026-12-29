@@ -209,6 +209,14 @@ const T = {
     const p = await o({ state: base() }); await ready(p); const id = await p.evaluate(() => { const c = ranking().ok[0].c; TX.mix = [c.id]; openDet(c.id, 1); return c.id; }); assert.match(await text(p, '#over'), /옆 단지의 거래가 섞여/);
     await p.evaluate((x) => { delete TX.mix; openDet(x, 1); }, id); assert.doesNotMatch(await text(p, '#over'), /옆 단지의 거래가 섞여/); return p;
   },
+  async '지도 아래 카드에서 실거래가와 넓이가 잘리지 않는다'(o) {
+    const p = await o({ state: base(), key: 1 }); await ready(p); await p.setViewportSize({ width: 360, height: 740 }); await p.evaluate(() => view('map')); await p.waitForTimeout(400);
+    const cut = () => p.evaluate(() => { const e = $('#panel'), bad = []; let n = 0; for (const c of [...AP.values()].filter((x) => priceT(x.id)).slice(0, 300)) { S.sel = c.id; e.innerHTML = panel(areaOf(c.area)); n++; const w = e.querySelector('.won1'); if (w.scrollWidth > w.clientWidth || w.textContent !== priceT(c.id)) bad.push(w.textContent); } S.sel = ''; return n ? bad : ['가격 없음']; });
+    assert.deepEqual(await cut(), []); await p.evaluate(() => { P.big = true; save(); }); await p.reload(); await ready(p); await p.evaluate(() => view('map')); await p.waitForTimeout(400); assert.ok(await p.evaluate(() => !!document.querySelector('.bigtext'))); assert.deepEqual(await cut(), []); return p;
+  },
+  async '검색하다 닫고 지도를 열면 적던 이름이 남지 않는다'(o) {
+    const p = await o(); await p.evaluate(() => openReg(true)); await p.fill('[data-in=q]', '포레온'); await p.waitForTimeout(400); await p.click('#nav [data-v=map]'); await p.waitForTimeout(400); assert.equal(await p.inputValue('[data-in=q]'), ''); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
