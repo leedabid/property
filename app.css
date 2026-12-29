@@ -219,3 +219,14 @@ i.no{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:
 .bigtext .gus{gap:3px}.bigtext .gus .l3{font-size:12px;letter-spacing:-.6px}
 .nr{width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font:inherit;color:inherit;gap:10px}.nr>span:last-child{flex:none;text-align:right}
 .hop{align-self:flex-start;display:flex;align-items:center;gap:2px;padding-left:0;text-align:left}
+/* 가로로 돌린 폰: 메뉴를 왼쪽에, 지도 목록을 오른쪽에 놓고 단지 화면은 두 칸으로 나눈다 */
+@media (orientation:landscape) and (max-height:500px) and (min-width:560px){
+#app{max-width:none;flex-direction:row}#screen,#mapview{min-width:0}
+#nav{order:-1;width:calc(64px + env(safe-area-inset-left));height:100%;padding:0 0 0 env(safe-area-inset-left);grid-template-columns:1fr;border-top:0;border-right:1px solid var(--line)}
+.head{min-height:48px}#mapview{flex-direction:row}#panel,#panel.pick{width:300px;height:100%;min-height:0;border-top:0;border-left:1px solid var(--line)}#panel .sub,#panel b.t{white-space:normal}
+#ctl{bottom:12px;display:grid;grid-template-columns:44px 44px}#ctl button:first-child:nth-last-child(odd){grid-column:span 2;width:88px}
+.dim,.full{left:calc(64px + env(safe-area-inset-left));bottom:0}.dim>.gap{display:none}.sheet{height:100%;border-radius:0}#toast{bottom:20px}
+.bigtext :is(#panel,#panel.pick){width:290px}.bigtext #topbar b.grow{font-size:14px!important;line-height:1.3}.bigtext #topbar .find{padding:0 8px;gap:4px}.ph{flex-wrap:wrap}.ph .up{flex:none;max-width:100%}
+.sheet:has(.dh){display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+.sheet:has(.dh)>*{grid-column:1}.sheet:has(.dh)>.tabs{grid-area:1/2}.sheet:has(.dh)>.body{grid-area:2/2/5/3;border-left:1px solid var(--line)}.sheet:has(.dh)>.foot{grid-row:4;flex-direction:column}.sheet:has(.dh)>.foot .btn{flex:none}.sheet:has(.dh)>.dp{align-items:flex-start}
+}
