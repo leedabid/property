@@ -205,6 +205,10 @@ const T = {
     for (const [w, x] of [[568, 320], [640, 360], [667, 375]]) { await p.setViewportSize({ width: w, height: x }); await p.waitForTimeout(150); if (w > 600) assert.deepEqual(await out(), [], w); assert.ok(await p.evaluate(() => { const e = $('.tabs'); return e.scrollWidth <= e.clientWidth + 1 && document.querySelector('.dh').scrollWidth <= document.querySelector('.dh').clientWidth + 1; }), `탭 ${w}`); }
     await p.click('#over .icon[data-act=close]'); await p.setViewportSize({ width: 360, height: 740 }); await p.waitForTimeout(300); assert.deepEqual(await out(), []); assert.deepEqual(p.errors, []); return p;
   },
+  async '거래가 옆 단지와 함께 신고된 단지는 그렇다고 알린다'(o) {
+    const p = await o({ state: base() }); await ready(p); const id = await p.evaluate(() => { const c = ranking().ok[0].c; TX.mix = [c.id]; openDet(c.id, 1); return c.id; }); assert.match(await text(p, '#over'), /옆 단지의 거래가 섞여/);
+    await p.evaluate((x) => { delete TX.mix; openDet(x, 1); }, id); assert.doesNotMatch(await text(p, '#over'), /옆 단지의 거래가 섞여/); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
