@@ -1251,8 +1251,8 @@ function vAlike(c, t) {
   const me = rep(t).won, z = midM2(t), l = [];
   for (const x of AP.values()) {
     if (x === c || Math.abs(x.lat - c.lat) > .0136 || !TR.has(x.id)) continue; const d = dist(c, x); if (d > 1500) continue;
-    const y = TR.get(x.id).filter((q) => Math.abs(midM2(q) - z) <= 3).sort((a, b) => Math.abs(midM2(a) - z) - Math.abs(midM2(b) - z))[0], w = y && rep(y).won;
-    if (y && Math.abs(w - me) <= me * .2) l.push({ x, y, d, w });
+    const y = TR.get(x.id).filter((q) => Math.abs(midM2(q) - z) <= 3 && Math.abs(rep(q).won - me) <= me * .2).sort((a, b) => Math.abs(midM2(a) - z) - Math.abs(midM2(b) - z))[0];
+    if (y) l.push({ x, y, d, w: rep(y).won });
   }
   if (!l.length) return '';
   return `<div class="col" style="gap:4px"><h2>근처의 비슷한 집</h2><span class="sub">직선 1.5km 안에서 넓이가 거의 같고 가격 차이가 20% 안쪽인 단지예요.</span><div class="box" style="gap:0;padding:0 14px">${l.sort((a, b) => a.d - b.d).slice(0, 5).map(({ x, y, d, w }, i, a) => { const g = Math.round((w - me) / 100) * 100; return `<button class="row between nr" data-act="peer" data-v="${esc(x.id)}" data-k="${y[0]}"${i === a.length - 1 ? ' style="border:0"' : ''}><span><b>${esc(x.s)}</b><br><span class="sub">${dots(`직선 ${m(Math.round(d / 10) * 10)} · ${basic(x)}`)}</span></span><span><b>${eok(w)}</b><br><span class="sub">${g ? `${eok(Math.abs(g))} ${g > 0 ? '비싸요' : '싸요'}` : '비슷해요'}</span></span></button>`; }).join('')}</div></div>`;
