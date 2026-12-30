@@ -265,10 +265,10 @@ const T = {
     const c = await p.evaluate(() => { const r = pool().find((x) => /두산위브\s?트레지움/.test(x.n)); return r && { hh: r.hh, yr: r.yr, la: r.la ?? r.lat, ln: r.ln ?? r.lng }; });
     assert.ok(c, '사당3동에 없음'); assert.equal(c.hh, 451); assert.equal(c.yr, 2011); return p;
   },
-  async '나뉘어 등록된 단지의 세대수를 모두 더한다 (이촌코오롱 834)'(o) {
-    const p = await o({ state: base() }); await ready(p); const want = require('fs').readFileSync(__dirname + '/../tools/households.tsv', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('\t'));
-    assert.equal(want.find((l) => l[0] === 'w412420708')[1], '834');
-    const bad = await p.evaluate(async (w) => { const m = new Map(); await Promise.all(IX.gu.map(async (g) => { for (const r of (await (await fetch(`data/${g.c}.json`)).json()).rows) m.set(r[0], r[6]); })); return w.filter((l) => m.get(l[0]) !== +l[1]).map((l) => l[4]); }, want);
+  async '나뉘어 등록된 단지와 임대 동의 세대수를 모두 더한다 (이촌코오롱 834, 센트라스 2,529)'(o) {
+    const p = await o({ state: base() }); await ready(p); const tsv = (f) => require('fs').readFileSync(`${__dirname}/../tools/${f}.tsv`, 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('\t')), want = Object.fromEntries([...tsv('households'), ...tsv('kapt')].map((l) => [l[0], +l[1]]));
+    assert.equal(want.w412420708, 834); assert.equal(want.w204029926, 2529);
+    const bad = await p.evaluate(async (w) => { const m = new Map(); await Promise.all(IX.gu.map(async (g) => { for (const r of (await (await fetch(`data/${g.c}.json`)).json()).rows) m.set(r[0], r[6]); })); return Object.keys(w).filter((i) => m.get(i) !== w[i]); }, want);
     assert.deepEqual(bad, []); return p;
   },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
