@@ -285,6 +285,15 @@ const T = {
     const bad = await p.evaluate(async (w) => { const m = new Map(); await Promise.all(IX.gu.map(async (g) => { for (const r of (await (await fetch(`data/${g.c}.json`)).json()).rows) m.set(r[0], r[6]); })); return Object.keys(w).filter((i) => m.get(i) !== w[i]); }, want);
     assert.deepEqual(bad, []); return p;
   },
+  async '최근 본 단지가 찾기와 저장 화면에 나오고, 누르면 다시 열린다'(o) {
+    const p = await o({ state: { ...base(), vs: [['없는단지', '사라진 단지', 's00'], ['x', '<b>', 's00'], ['y', 3, 's00'], 'z'] } }); await ready(p);
+    const id = await p.evaluate(() => { const l = pool().slice(0, 12); for (const c of l) openDet(c.id); openDet(l[5].id); closeOver(); openReg(true); return l[5].id; });
+    const ids = () => p.$$eval('[data-act=seen]', (l) => l.map((x) => x.dataset.v)); assert.equal((await ids()).length, 4); assert.equal((await ids())[0], id); assert.equal(await p.evaluate(() => new Set(P.vs.map((v) => v[0])).size), 10);
+    await p.reload(); await ready(p); await p.evaluate(() => { P.fav = { [P.vs[1][0]]: 1 }; view('fav'); }); assert.equal((await ids()).length, 9);      // 저장한 단지는 두 번 보여 주지 않는다
+    await p.click(`[data-act=seen][data-v="${id}"]`); await p.waitForFunction((x) => S.over === 'detail' && S.det === x, id);
+    await p.evaluate(() => { closeOver(); P.vs.unshift(['없는단지', '사라진 단지', 's00']); drawScreen(); }); await p.click('[data-v="없는단지"]'); await p.waitForFunction(() => !document.querySelector('[data-v="없는단지"]')); assert.equal(await p.evaluate(() => S.over), '');
+    await p.click('[data-act=unseen]'); assert.equal((await ids()).length, 0); return p;
+  },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
