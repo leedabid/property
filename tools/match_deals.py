@@ -4,6 +4,7 @@
 앞 단계는 이름의 숫자가 다르면 붙이지 않아서, 실거래에는 '올림픽파크포레온' 하나로 신고되는데 지도에는 1~4단지로 나뉜 곳이 모두 빠졌다.
 여기서는 'n단지'를 뗀 이름이 똑같고, 이웃 단지들의 법정동과 거래의 법정동이 같을 때만 붙인다. 거래 이름에 단지 번호가 있으면 번호가 같은 것만 쓴다.
 결과는 data/deals.json: {구: {단지: [섞임, '<구 앞 4자리>|<법정동>|<지번>|<이름>', ...]}}. 섞임이 1이면 다른 단지의 거래가 섞였을 수 있어 앱이 알린다. 비어 있던 준공연도도 채운다.
+이름이 크게 달라 위 규칙으로 못 찾는 곳은 tools/same_names.tsv 에 사람이 보고 적은 것을 쓴다. 잘못 이어졌던 단지는 tools/wrong_links.tsv 를 보고 먼저 끊는다. 이미 붙은 단지나 지번은 건너뛴다.
 --write 가 없으면 이미 붙은 단지를 안 붙은 것처럼 가리고 다시 찾아 정확도를 잰다.
 """
 import sys, os, re, json, gzip, glob, math, collections, datetime, hashlib
@@ -62,8 +63,13 @@ def find(todo, known, deal, built, taken):
             for a in l: del out[a['id']]
     return out
 
+def tsv(f): return [x.rstrip('\n').split('\t') for x in open(os.path.join(DATA, '../tools', f)) if x[0] != '#']
+
 def main(prices, write):
-    link, apt, deal, built = load(prices); known = [a for a in apt if a['keys']]; todo = [a for a in apt if not a['keys']]
+    link, apt, deal, built = load(prices); fix = {i: (int(h), int(y)) for i, h, y, _ in tsv('wrong_links.tsv')}
+    for a in apt:
+        if a['id'] in fix: a['keys'] = []; a['yr'] = fix[a['id']][1]; link.get(a['gu'], {}).pop(a['id'], None)
+    known = [a for a in apt if a['keys']]; todo = [a for a in apt if not a['keys']]
     taken = {k for a in known for k in a['keys']}
     if not write:
         hit = bad = 0; wrong = []
@@ -87,14 +93,26 @@ def main(prices, write):
             new[a['gu']][a['id']] = [int(mix or len([b for b in l if num(b['n']) == num(a['n'])]) > 1), *sorted(f'{k[0]}|{k[1]}|{j}|{n}' for j, n in use)]
             if not a['yr']: year[a['id']] = built[k].most_common(1)[0][0]
             print(sum(use.values()), a['n'], new[a['gu']][a['id']])
+    gu = {a['id']: a for a in todo}; hand = collections.defaultdict(lambda: [0])
+    for k, mix, ids, _ in tsv('same_names.tsv'):
+        for i in ids.split():
+            if i in gu and k.rsplit('|', 1)[0] not in taken: hand[i][0] |= int(mix); hand[i].append(k)
+    for i, l in hand.items():
+        a = gu[i]; new[a['gu']][i] = l; y = collections.Counter()
+        for k in l[1:]: c, u, _, n = k.split('|', 3); y.update(built[c, u, base(n)])
+        if y and not a['yr']: year[i] = y.most_common(1)[0][0]
+    new = {g: l for g, l in new.items() if l}
     print(f'새로 붙인 단지 {sum(map(len, new.values()))}곳, 거래 {sum(sum(deal[k].values()) for k in by):,}건')
     if not write: return
     json.dump(new, open(f'{DATA}/deals.json', 'w'), ensure_ascii=False, indent=0)
-    for gu in new:
+    json.dump(link, open(f'{DATA}/link.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    for gu in {*new, *(a['gu'] for a in apt if a['id'] in fix)}:
         f = f'{DATA}/{gu}.json'; o = json.load(open(f))
-        for r in o['rows']: r[7] = r[7] or year.get(r[0], 0)
+        for r in o['rows']:
+            if r[0] in fix: r[6], r[7] = fix[r[0]]
+            r[7] = r[7] or year.get(r[0], 0)
         json.dump(o, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
-    ix = json.load(open(f'{DATA}/index.json')); ix['ver'] = datetime.date.today().strftime('%Y%m%d') + '-' + hashlib.sha1(json.dumps([new, year], ensure_ascii=False).encode()).hexdigest()[:6]
+    ix = json.load(open(f'{DATA}/index.json')); ix['ver'] = datetime.date.today().strftime('%Y%m%d') + '-' + hashlib.sha1(json.dumps([new, year, fix], ensure_ascii=False).encode()).hexdigest()[:6]
     json.dump(ix, open(f'{DATA}/index.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 
 if __name__ == '__main__': main(sys.argv[1], '--write' in sys.argv)

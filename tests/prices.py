@@ -27,6 +27,10 @@ def area(d): a = json.load(open(f'{d}/p/area.json')); assert len(a['gu']) > 60 a
 d, n, a, b, was, now = run('push', today=True); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
 # 실거래에 이름 하나로 신고되는 단지(올림픽파크포레온 1~4단지)는 모두에 붙고, 섞였을 수 있다고 표시한다
 l = [json.load(open(f'{d}/p/s01.json')).get(i) for i in ('w1428384209', 'w1428384215', 'w1428384208', 'w628196160')]; assert l[0] and all(x == l[0] for x in l) and 'w628196160' in b['mix']
+# 이름이 크게 다른 단지(tools/same_names.tsv)는 모두 이어져 있고, 옆 단지에 잘못 이어졌던 곳(tools/wrong_links.tsv)은 제 거래만 갖는다
+dl = {i: x[1:] for g in json.load(open(f'{ROOT}/data/deals.json')).values() for i, x in g.items()}; lk = json.load(open(f'{ROOT}/data/link.json')); tsv = lambda f: [x.rstrip('\n').split('\t') for x in open(f'{ROOT}/tools/{f}') if x[0] != '#']
+assert not [r for r in tsv('same_names.tsv') for i in r[2].split() if r[0] not in dl.get(i, [])] and not [r for r in tsv('wrong_links.tsv') if any(r[0] in g for g in lk.values())]
+g = json.load(open(f'{d}/p/s00.json')); h = {tuple(x) for t in g['w432735924'] for x in t[2:]}; s = {tuple(x) for t in g['w436407134'] for x in t[2:]}; assert h and s and not h & s
 # 오늘 받은 뒤의 예약 실행: 아무것도 안 함. 아직 안 받은 날 코드를 올리면 받는다
 d, n, a, b, was, now = run('schedule', today=True); assert not n and a == b and was == now, (n, a, b)
 d, n, a, b, was, now = run('push'); assert len(n) >= 4 and b['at'] != a['at'], (n, a, b)

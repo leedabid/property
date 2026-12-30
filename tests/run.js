@@ -236,6 +236,10 @@ const T = {
     await p.click('#toast [data-act=undo]'); assert.equal(await p.evaluate(() => JSON.stringify(P)), was); assert.equal(await p.evaluate(() => localStorage.getItem('apt.v2')), was); assert.ok(!(await p.evaluate(() => document.querySelector('.bigtext'))));
     await p.evaluate(() => { P.fav = {}; P.info = {}; save(); }); await put({ fav: { [ids[1]]: 1 } }); await p.waitForFunction(() => favs().length === 1); assert.equal(await p.locator('#toast [data-act=undo]').count(), 0); return p;
   },
+  async '계산기에 적은 값은 화면을 다시 그려도 남는다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => view('tools')); for (const [i, v] of [['ln', '4'], ['lr', '4.2'], ['ly', '30'], ['py', '25']]) await p.fill('#' + i, v);
+    const all = () => p.evaluate(() => [...['ln', 'lr', 'ly', 'py', 'm2'].map((i) => $('#' + i).value), $('#lo').innerText].join('|')), was = await all(); assert.match(was, /^4\|4\.2\|30\|25\|82\.6\|.*원리금균등/s); await p.evaluate(() => { document.activeElement.blur(); draw(); }); assert.equal(await all(), was); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
@@ -260,7 +264,7 @@ const T = {
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
-    const back = () => p.evaluate(() => { UP.at = 0; document.dispatchEvent(new Event('visibilitychange')); });
+    const back = () => p.evaluate(async () => { while (UP.busy) await new Promise((ok) => setTimeout(ok, 20)); UP.at = 0; document.dispatchEvent(new Event('visibilitychange')); });
     await back(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => [UP.v, document.querySelector('#upd').hidden].join()), v + ',true');      // 바뀐 것이 없으면 그대로
     await pick3(p); await p.evaluate(() => { view('rank'); openDet(cmpL()[0].id, 1); }); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { const l = TR.get(S.det); S.ty = String(l[l.length - 1][0]); drawOver(); document.querySelector('#over .body').scrollTop = 300; });
     const look = () => p.evaluate(() => [S.view, S.over, S.det, S.tab, S.ty, document.querySelector('#over .body').scrollTop > 200].join('|')), was = await look();

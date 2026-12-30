@@ -709,8 +709,12 @@ function drawScreen() {
   if (map) return;
   if (S.view === 'price' && !S.top) { S.view = 'rank'; drawNav(); }      // 가격을 확인하던 중에 지역이나 조건이 바뀌면 확인할 목록이 없어진다
   const e = $('#screen'), b = e.querySelector('.body'), fk = focusKey(e), keep = b && e.dataset.v === S.view ? b.scrollTop : (backTo(S.view) || { y: 0 }).y;
+  /* 더보기의 계산기에 적은 값은, 뒤늦게 온 자료가 화면을 다시 그려도 지워지지 않게 옮겨 적는다 */
+  const was = S.view === 'tools' && e.dataset.v === 'tools' ? [...e.querySelectorAll('input[data-in]')].map((x) => [x.id, x.value]) : [];
   e.innerHTML = { home: vHome, ask: vAsk, cond: vCond, rank: vRank, price: vPrice, fav: vFav, cmp: vCmp, tools: vTools }[S.view]();
   e.dataset.v = S.view; const n = e.querySelector('.body'); if (n) n.scrollTop = keep;
+  for (const [i, v] of was) $('#' + i).value = v;
+  if (was.length) loan();
   refocus(e, fk);
 }
 const guideLink = '<a href="https://claude.ai/artifact/RBAdNAyaGhQj49GMZagaLg" target="_blank" rel="noopener">준비 안내</a>';
