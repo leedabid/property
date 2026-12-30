@@ -74,7 +74,7 @@ const T = {
     const p = await o({ state: base() }); await ready(p); await pick3(p);
     const t = await text(p, 'table'); assert.match(t, /전용면적/); assert.match(t, /20\d\d\.\d\d\.\d\d/); assert.doesNotMatch(t, /약 \d+평/);
     const bad = await p.evaluate(() => { const l = cmpL(), z = +document.querySelector('[data-act=cs][aria-pressed=true]').dataset.v, tr = [...document.querySelectorAll('.cmp tbody tr')], row = (n) => [...tr.find((x) => x.children[0].textContent === n).children].slice(1).map((x) => x.innerText); const a = row('전용면적'), d = row('최근 계약'), v = row('대표 가격');
-      return l.flatMap((c, i) => { const y = near3(c.id, z); return y && Math.abs(y[0] - z) <= 3 && a[i].includes(m2T(y)) && d[i].includes(dayT(y[2][0])) && d[i].includes(eok(y[2][1])) && v[i].includes(eok(rep(y).won)) ? [] : [c.n]; }); }); assert.deepEqual(bad, []);
+      return l.flatMap((c, i) => { const y = near3(c.id, z); return y && Math.abs(y[0] - z) <= 3 && a[i].includes(m2T(y)) && d[i].includes(dayT(y[2][0])) && d[i].includes(eok(y[2][1])) && v[i].includes(eok(rep(y).won)) && row('필요한 내 돈')[i].includes(eok(needCash(rep(y).won / 10000, midM2(y) > 85, ltvOf(c.gu)).cash)) ? [] : [c.n]; }); }); assert.deepEqual(bad, []);
     await p.click('[data-act=ct][data-v="1"]'); await p.waitForSelector('svg.chart'); assert.equal(await p.locator('svg.chart polyline').count(), 3); await p.locator('svg [data-act=mon]').last().click(); assert.match(await text(p, '.rd'), /년 \d+월/);
     await p.goBack(); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => S.view), 'fav'); return p;
   },
@@ -228,6 +228,13 @@ const T = {
     /* 예산 계산과 같은 규칙이어야 한다: 그 돈으로 살 수 있다고 나와야 함 */
     assert.deepEqual(await p.evaluate(() => [3, 6, 9, 14, 20, 28].filter((x) => { const n = needCash(x, false, 40), b = budget({ ...S.bud, l: 40, c: String(n.cash / 10000), m: '99999' }); return !b || b.p < x - 1e-9; })), []);
     await p.evaluate(() => openDet(ranking().ok[0].c.id, 1)); assert.match(await text(p, '#over'), /필요한 내 돈\s+약 [\d.,]+[만억] 원부터\s+대출 최대 [\d.,]+[만억] 원\s+매달 약 [\d,]+만 원씩 30년/); return p;
+  },
+  async '백업을 복원하면 전 기록으로 되돌릴 수 있다'(o) {
+    const p = await o({ state: base() }); await ready(p); const ids = await p.evaluate(() => { const l = ranking().ok.slice(0, 3).map((r) => r.c.id); P.fav = { [l[0]]: 1 }; P.info = { [l[0]]: { memo: '남향' } }; P.work = null; save(); view('fav'); view('tools'); return l; });
+    const put = (d) => p.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'apt', v: 2, data: d })) });
+    const was = await p.evaluate(() => JSON.stringify(P)); await put({ fav: { [ids[1]]: 1, [ids[2]]: 2 }, info: {}, work: { n: '회사', lat: 37.5, lng: 127, own: 1 }, big: true }); await p.waitForFunction(() => favs().length === 2);
+    await p.click('#toast [data-act=undo]'); assert.equal(await p.evaluate(() => JSON.stringify(P)), was); assert.equal(await p.evaluate(() => localStorage.getItem('apt.v2')), was); assert.ok(!(await p.evaluate(() => document.querySelector('.bigtext'))));
+    await p.evaluate(() => { P.fav = {}; P.info = {}; save(); }); await put({ fav: { [ids[1]]: 1 } }); await p.waitForFunction(() => favs().length === 1); assert.equal(await p.locator('#toast [data-act=undo]').count(), 0); return p;
   },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
