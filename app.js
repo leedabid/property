@@ -107,7 +107,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
+const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, rentOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -124,9 +124,15 @@ async function getJSON(u) {
   try { const r = await fetch(u, { signal: a.signal }); if (!r.ok) throw new Error(u + ' ' + r.status); return await r.json(); } finally { clearTimeout(t); }
 }
 const pending = new Map();
+/* 매매로 살 수 없는 단지(tools/nosale.py): [짧은 이름, 설명]. 못 받으면 표시만 없고 다음 구를 받을 때 다시 받는다. t 는 임대로 등록됐지만 매매 거래가 있는 곳이라 빼지 않는다 */
+const NST = { r: ['임대 단지', '단지 전체가 임대로 등록된 곳이에요. LH·SH 같은 공공임대나 민간임대라 한 집씩 살 수 없어요. 임대 기간이 끝나면 분양으로 바뀌는 곳도 있어요.'], g: ['공무원 임대', '공무원연금공단이 공무원에게 빌려주는 아파트라 한 집씩 살 수 없어요.'], c: ['사택·관사', '회사나 기관이 직원에게 빌려주는 아파트로 등록된 곳이라 한 집씩 살 수 없어요.'] };
+let NS = {}, nsP = null;             // 단지 -> 종류. 늦게 받아도 이미 연 구에 바로 쓰이게 단지에 옮겨 적지 않는다
+const needNS = () => (nsP ||= getJSON(`data/nosale.json?v=${IX.ver}`).then((j) => { NS = Object.assign({}, ...Object.values(j)); }).catch(() => { nsP = null; }));
+const nsOf = (c) => (NST[NS[c.id]] && !info(c.id).p ? NST[NS[c.id]] : null);   // 매물 가격을 직접 적었으면 파는 집을 본 것이므로 빼지 않는다
+const nsB = (c) => (nsOf(c) ? `<div class="box nosale"><b>매매로 살 수 없는 단지예요 · ${nsOf(c)[0]}</b><span class="sub">${nsOf(c)[1]}</span><span class="sub">정부 자료(K-apt) 등으로 가려냈어요. 파는 집을 직접 보셨다면 매물 탭에 가격을 적어 주세요. 그러면 다시 추천에 넣어요.</span></div>` : NS[c.id] === 't' ? '<div class="box blue"><b>임대로 등록됐지만 매매 거래가 있어요</b><span class="sub">임대에서 분양으로 바뀌는 중일 수 있어요. 살 수 있는 집인지 중개사무소에서 먼저 확인해 주세요.</span></div>' : '');
 function loadGu(i) {
   if (GU.has(i)) return Promise.resolve(GU.get(i));
-  if (!pending.has(i)) pending.set(i, getJSON(`data/${IX.gu[i].c}.json?v=${IX.ver}`).then((j) => {
+  if (!pending.has(i)) pending.set(i, Promise.all([getJSON(`data/${IX.gu[i].c}.json?v=${IX.ver}`), needNS()]).then(([j]) => {
     const list = j.rows.map((r) => ({ id: r[0], n: r[1], s: r[1].length > 5 ? r[1].replace(/\s?아파트$/, '') : r[1], lat: r[2], lng: r[3], area: i + ':' + r[4], gu: i, bd: r[5], hh: r[6], yr: r[7], stN: r[8], st: r[9], bu: r[10], scN: r[11], sc: r[12], pkN: r[13], pk: r[14], big: r[15], qu: r[16], quK: r[17], sl: r[18] }));
     list.forEach((c) => AP.set(c.id, c)); GU.set(i, list); loadTr(i); return list;
   }).finally(() => pending.delete(i)));
@@ -280,7 +286,7 @@ function rep(t) {
 }
 /* 화면과 조건에 쓸 실거래: 고른 평수 → 고른 가격에 맞는 면적 중 거래가 가장 많은 것 */
 function deal(c) {
-  let l = TR.get(c.id); if (!l) return null;
+  let l = TR.get(c.id); if (!l || nsOf(c)) return null;   // 임대 단지의 거래는 건물째 넘긴 것이라 가격으로 쓰지 않는다
   if (P.fl.py) { l = l.filter((t) => inPy(pyT(c.id, t))); if (!l.length) return null; }
   l = l.map((t) => ({ t, m2: t[0], n: t[1], ...rep(t) }));
   const r = P.fl.price, ok = r ? l.filter((t) => rgHas(r, t.won / 10000)) : l, gap = (t) => (t.won / 10000 < r[0] ? r[0] - t.won / 10000 : t.won / 10000 - r[1]);   // 맞는 면적이 없으면 고른 가격에 가장 가까운 면적
@@ -344,16 +350,18 @@ function evalC(c) {
   if (f.py) { if (!a) { if (!t) un.push('평수'); } else if (!f.py.some((x) => a >= x[0] && a < x[1])) no(`${a}평`, pyText(f.py)); }
   if (f.hh) { if (!hh) un.push('세대수'); else if (!rgHas(f.hh, hh)) no(`${hh.toLocaleString()}세대`, rgText('hh', f.hh)); }
   if (f.yr) { if (!yr) un.push('준공연도'); else if (!rgHas(f.yr, yr)) no(`${yr}년`, rgText('yr', f.yr)); }
-  const out = off.map(([v, l]) => `${v} (기준 ${l})`).join(', ');
+  const ns = nsOf(c); if (ns) off.length = 0;
+  const out = ns ? ns[0] : off.map(([v, l]) => `${v} (기준 ${l})`).join(', ');
   /* ask: 고른 집 조건에 맞는지 모르는 단지. 자료 자체를 안 받은 항목은 모든 단지가 모르므로 여기서 따지지 않는다 */
   const ask = out ? '' : un.filter((x) => (x === '가격' || x === '평수' ? TX || !trBusy.size : IX.reb)).join('·');
-  return { c, out, why: off.length ? off[0][0] : '', hold: out ? '' : hold, ask, s: w ? Math.round(sum / w) : null, rows, n: rows.length, N: keys.length, wait, un };
+  return { c, out, ns: !!ns, why: ns ? ns[0] : off.length ? off[0][0] : '', hold: out ? '' : hold, ask, s: w ? Math.round(sum / w) : null, rows, n: rows.length, N: keys.length, wait, un };
 }
 const fits = (r) => !r.out && !r.hold && !r.ask;   // 고른 조건에 맞는 것을 모두 확인한 단지
 const tone = (s) => (s == null ? 't0' : s >= 75 ? 't3' : s >= 55 ? 't2' : 't1');
+const outN = (r) => (r.ns ? '매매 불가' : '조건 밖');
 /* 이름표와 카드에 넣을 점수 칸 */
 function badge(r) {
-  if (r.out) return ['조건 밖', 't0 no'];           // 순위에 없는 점수를 보여 주면 추천 단지와 헷갈린다
+  if (r.out) return [outN(r), 't0 no'];           // 순위에 없는 점수를 보여 주면 추천 단지와 헷갈린다
   if (!r.N) return r.ask ? ['?', 'tq'] : null;
   if (r.wait && K.on) return ['…', 't0'];
   if (r.hold) return ['?', 't0'];
@@ -651,7 +659,7 @@ function drawLabels() {
       else if (out) { cls = 'lb out'; html = `<span class="c">${tell ? (nm ? `<b>${esc(nm)}</b>` : '') + esc(r.why) : '×'}</span>`; }
       else { small++; cls = 'lb ' + (bg ? 'small' : 'dot'); html = `<span class="c">${bg ? `<span class="sc ${bg[1]}">${bg[0]}</span>` : ''}</span>`; }
       if (S.hill && r.out && !sel) cls += ' fade'; else if (r.ask && !S.hill) cls += ' ask';
-      put(c.id, c.lat, c.lng, cls, html, `${c.n} ${basic(c)}${S.hill ? ` 경사 ${c.sl}%` : ''}${r.out ? ` 조건 밖, ${r.why}` : (r.s !== null ? ` ${r.s}점` : '') + (r.ask ? ` 확인 필요, ${r.ask} 모름` : '')}`, sel ? 9 : full ? 5 : tell ? 2 : out ? 1 : 3, 'lab', c.id);
+      put(c.id, c.lat, c.lng, cls, html, `${c.n} ${basic(c)}${S.hill ? ` 경사 ${c.sl}%` : ''}${r.out ? ` ${outN(r)}, ${r.why}` : (r.s !== null ? ` ${r.s}점` : '') + (r.ask ? ` 확인 필요, ${r.ask} 모름` : '')}`, sel ? 9 : full ? 5 : tell ? 2 : out ? 1 : 3, 'lab', c.id);
     }
     drawLabels.small = small;
   }
@@ -779,7 +787,7 @@ function panel(A) {
   if (c) {
     /* 가격이 잘리지 않게 한 줄을 따로 준다. 동 이름과 초등학교 거리는 단지 화면에 있다 */
     const r = evalC(c), bg = badge(r), pr = priceT(c.id), at = `${esc(areaOf(c.area).n)} · ${esc(basic(c))}`;
-    const l = r.out ? '조건 밖: ' + r.out : !r.N && !r.ask ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수 계산 중이에요' : r.hold ? '확인 필요: ' + r.hold : r.ask ? `확인 필요: ${r.ask} 자료가 없어 조건에 맞는지 몰라요` : r.s === null ? '점수 없음' : r.n < r.N ? `${r.N}개 중 ${r.n}개 항목으로 계산` : `${r.N}개 항목 모두 반영`;
+    const l = r.out ? outN(r) + ': ' + r.out : !r.N && !r.ask ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수 계산 중이에요' : r.hold ? '확인 필요: ' + r.hold : r.ask ? `확인 필요: ${r.ask} 자료가 없어 조건에 맞는지 몰라요` : r.s === null ? '점수 없음' : r.n < r.N ? `${r.N}개 중 ${r.n}개 항목으로 계산` : `${r.N}개 항목 모두 반영`;
     return `<div class="row"><div class="grow"><b class="t">${esc(c.s)}</b>${pr ? `<div class="sub won1">${esc(pr).split(' · ').map((x) => `<span class="nb">${x}</span>`).join(' · ')}</div>` : `<div class="sub">${at}</div>`}<div class="sub">${S.hill ? `단지 길 경사 평균 ${c.sl}% · ${hill(c)[2]} (참고용)` : pr ? [...new Set([esc(basic(c)), `${esc(c.stN)} ${m(c.st)}`])].join(' · ') : `${esc(c.stN)} ${m(c.st)} · ${esc(c.scN)} ${m(c.sc)}`}</div></div>${bg && !r.out ? `<span class="big ${bg[1]}">${bg[0]}</span>` : ''}<button class="icon" data-act="unsel" aria-label="닫기">${ic(I.x)}</button></div><div class="row"><span class="grow" style="font-size:13px;font-weight:600">${esc(l)}</span><button class="btn pri" style="min-height:40px" data-act="det" data-v="${esc(c.id)}">자세히</button></div>`;
   }
   if (!K.on) return A ? `<b class="t">${esc(guName(A.g))} ${esc(A.n)} · 단지 ${A.k}곳</b><span class="sub">지도 없이도 추천 목록은 볼 수 있어요.</span><button class="btn pri" style="min-height:42px" data-act="view" data-v="rank">추천 목록 보기</button>` : '<b class="t">동네를 먼저 골라 주세요</b><button class="btn pri" data-act="reg">동네 고르기</button>';
@@ -1013,7 +1021,7 @@ function vRank() {
   const l = poolAreas(), pk = picks(), A = areaOf(l[0]), h = `<div class="head"><h1>추천</h1>${A ? `<button class="link" data-act="${pk.length ? 'areas' : 'reg'}">지역 바꾸기</button>` : ''}</div>${cbar()}`;
   if (!A) return h + '<div class="body"><h2>아직 고른 지역이 없어요</h2><button class="btn pri" data-act="reg">지역 고르기</button></div>';
   if (poolMiss().length) return h + `<div class="body"><h2>${S.err ? '단지 자료를 못 받았어요' : '단지 자료를 받고 있어요'}</h2>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div>`;
-  const R = ranking(S.sort), sure = R.ok.some(fits), few = R.ok.filter(fits).length < 3 && R.outs.length > 0, many = pk.length > 1, self = (x) => (x === '가격' || x === '평수' ? !TX : !IX.reb), un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N), noTr = poolLost(), hint = few && !wait && !(noTr && (P.fl.price || P.fl.py));
+  const R = ranking(S.sort), sure = R.ok.some(fits), rent = R.outs.filter((r) => r.ns), outs = R.outs.filter((r) => !r.ns), few = R.ok.filter(fits).length < 3 && outs.length > 0, many = pk.length > 1, self = (x) => (x === '가격' || x === '평수' ? !TX : !IX.reb), un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N), noTr = poolLost(), hint = few && !wait && !(noTr && (P.fl.price || P.fl.py));
   const top = R.ok.slice(0, 5), done = top.filter((r) => info(r.c.id).p).length;
   const chips = (r) => {
     const a = r.rows.slice().sort((x, y) => y.s - x.s);
@@ -1036,7 +1044,8 @@ ${hint && sure ? vRelax(R) + vNear() : ''}
 ${blank.length && !noTr ? `<div class="warn" style="padding:10px 12px"><span>${blank.join(', ')} 조건은 직접 적은 단지에만 적용돼요. 아직 안 적은 곳도 목록에 남아 있어요.</span></div>` : ''}
 ${lack.length && !noTr ? `<div class="warn" style="padding:10px 12px"><span>${lack.map((x) => `${x === '가격' ? '최근 1년 실거래가' : x === '평수' ? '고른 평수의 최근 1년 거래가' : x + ' 자료가'} 없는 단지 ${R.ok.filter((r) => r.un.includes(x)).length}곳`).join(', ')}은 조건에 맞는지 몰라서 목록 뒤쪽에 '확인 필요'로 남겨 뒀어요.</span></div>` : ''}
 ${R.hold.length ? `<h2>확인 필요</h2><span class="sub">필수 조건을 아직 확인하지 못해 순위에 넣지 않았어요.</span>${R.hold.map(mini).join('')}` : ''}
-${R.outs.length ? `<button class="btn" data-act="outs" aria-expanded="${S.outOpen}">조건에서 빠진 단지 ${R.outs.length}곳 ${S.outOpen ? '접기' : '보기'}</button>${S.outOpen ? R.outs.map(mini).join('') : ''}` : ''}</div>`;
+${outs.length ? `<button class="btn" data-act="outs" aria-expanded="${S.outOpen}">조건에서 빠진 단지 ${outs.length}곳 ${S.outOpen ? '접기' : '보기'}</button>${S.outOpen ? outs.map(mini).join('') : ''}` : ''}
+${rent.length ? `<button class="btn" data-act="rents" aria-expanded="${S.rentOpen}">매매로 살 수 없는 단지 ${rent.length}곳 ${S.rentOpen ? '접기' : '보기'}</button>${S.rentOpen ? '<span class="sub">단지 전체가 임대이거나 사택이라 순위에서 뺐어요.</span>' + rent.map(mini).join('') : ''}` : ''}</div>`;
 }
 
 /* 만원 → 전용 평당가 */
@@ -1055,7 +1064,7 @@ function vPrice() {
 <div class="foot"><button class="btn" data-act="skip">건너뛰기</button><button class="btn pri grow" id="sp" data-act="saveP"${parseFloat(S.dp) ? '' : ' disabled'}>${last ? '저장하고 목록 보기' : '저장하고 다음 단지'}</button></div>`;
 }
 const links = (c) => `<div class="g2"><button class="btn" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button><button class="btn" data-act="kb" data-v="${esc(c.id)}">KB부동산</button></div><span class="sub">KB부동산은 단지 이름을 복사한 뒤 열어요.</span>`;
-const scoreT = (r) => (r.out ? '조건 밖' : r.hold ? '확인 필요' : r.s === null ? (r.ask ? '확인 필요' : '점수 없음') : r.s + '점' + (r.ask ? ' (확인 필요)' : ''));
+const scoreT = (r) => (r.out ? outN(r) : r.hold ? '확인 필요' : r.s === null ? (r.ask ? '확인 필요' : '점수 없음') : r.s + '점' + (r.ask ? ' (확인 필요)' : ''));
 
 /* 관심 단지에 새 실거래가 올라왔는지: 마지막으로 단지 화면을 열었을 때의 최근 계약일(P.sd)과 견준다 */
 const newest = (id) => (TR.get(id) || []).map((t) => [t[2][0], t[2][1]]).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
@@ -1147,7 +1156,7 @@ function vTools() {
 <div class="box"><b style="font-size:16px">대출 계산</b><div class="g2"><label class="fld">대출금 (억)<input inputmode="decimal" data-in="ln" id="ln" placeholder="예: 4"></label><label class="fld">연 이자 (%)<input inputmode="decimal" data-in="ln" id="lr" placeholder="예: 4.2"></label><label class="fld">기간 (년)<input inputmode="numeric" data-in="ln" id="ly" placeholder="예: 30"></label></div><div id="lo" class="sub">세 칸을 채우면 갚는 방식별로 계산해요.</div></div>
 <div class="box"><b style="font-size:16px">평 ↔ ㎡</b><div class="g2"><label class="fld">평<input inputmode="decimal" data-in="py" id="py"></label><label class="fld">㎡<input inputmode="decimal" data-in="m2" id="m2"></label></div></div>
 <div class="box"><b style="font-size:16px">카카오맵 연결</b><span class="sub">${K.on ? '연결되어 있어요.' : read(KK) ? '키는 있지만 아직 연결되지 않았어요.' : '아직 키를 넣지 않았어요.'}</span>${read(KK) ? '<button class="btn" data-act="delkey">저장된 키 지우기</button>' : '<button class="btn" data-act="view" data-v="map">키 넣으러 가기</button>'}</div>
-<div class="box"><b style="font-size:16px">자료 출처</b><div class="sub">단지 이름과 위치, 역, 학교, 버스정류장, 공원, 큰길: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (${IX ? esc(IX.src) : ''} 기준, ODbL). 일부 학교와 단지 이름은 Overture 장소 자료(CDLA Permissive 2.0)로 보탰어요.</div><div class="sub">경사: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, EU와 ESA의 COPERNICUS 제공). 단지 안과 50m 둘레에 있는 길의 평균이에요. 건물 높이가 섞여 있어 참고용이에요.</div><div class="sub">실거래가: 국토교통부 아파트 매매 실거래가 상세 자료${TX ? ` (${esc(TX.at)}에 받음)` : ''}. 해제된 계약은 뺐어요. 전용면적은 신고된 값 그대로예요.</div><div class="sub">공급면적: 국토교통부 건축물대장. 같은 전용면적의 세대를 찾아 전용면적에 주거공용(계단, 복도, 벽체 등)을 더했어요. 주차장과 관리사무소 같은 기타공용은 뺐어요. 모든 세대를 본 것은 아니라 조금 다른 타입이 있을 수 있어요. 못 찾은 단지는 평수 조건으로 고를 때만 전용면적의 1.33배로 어림해요.</div><div class="sub">세대수와 준공연도: ${IX && IX.reb ? '한국부동산원 공동주택 단지 식별정보 (' + esc(IX.reb) + ' 기준)와 K-apt 공동주택관리정보시스템 단지 기본정보(2026-12-25 기준). 같은 단지의 임대 동도 더했어요. 연결하지 못한 단지는 비어 있어요.' : '아직 담지 못했어요. 단지 화면에서 직접 적을 수 있어요.'}</div><div class="sub">지도와 시설 개수: 카카오맵. 볼 때마다 새로 받고 저장하지 않아요.</div><div class="sub">지도 자료에 이름이 없는 단지는 빠질 수 있어요. 거리는 모두 직선거리예요.</div></div></div>`;
+<div class="box"><b style="font-size:16px">자료 출처</b><div class="sub">단지 이름과 위치, 역, 학교, 버스정류장, 공원, 큰길: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (${IX ? esc(IX.src) : ''} 기준, ODbL). 일부 학교와 단지 이름은 Overture 장소 자료(CDLA Permissive 2.0)로 보탰어요.</div><div class="sub">경사: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, EU와 ESA의 COPERNICUS 제공). 단지 안과 50m 둘레에 있는 길의 평균이에요. 건물 높이가 섞여 있어 참고용이에요.</div><div class="sub">실거래가: 국토교통부 아파트 매매 실거래가 상세 자료${TX ? ` (${esc(TX.at)}에 받음)` : ''}. 해제된 계약은 뺐어요. 전용면적은 신고된 값 그대로예요.</div><div class="sub">공급면적: 국토교통부 건축물대장. 같은 전용면적의 세대를 찾아 전용면적에 주거공용(계단, 복도, 벽체 등)을 더했어요. 주차장과 관리사무소 같은 기타공용은 뺐어요. 모든 세대를 본 것은 아니라 조금 다른 타입이 있을 수 있어요. 못 찾은 단지는 평수 조건으로 고를 때만 전용면적의 1.33배로 어림해요.</div><div class="sub">세대수와 준공연도: ${IX && IX.reb ? '한국부동산원 공동주택 단지 식별정보 (' + esc(IX.reb) + ' 기준). 연결하지 못한 단지는 비어 있어요. 임대 단지, 사택 구분과 일부 단지의 세대수는 국토교통부 공동주택 단지 기본 정보(K-apt, 2026-12-25 기준)예요. 세대수에는 같은 단지의 임대 동도 더했어요.' : '아직 담지 못했어요. 단지 화면에서 직접 적을 수 있어요.'}</div><div class="sub">지도와 시설 개수: 카카오맵. 볼 때마다 새로 받고 저장하지 않아요.</div><div class="sub">지도 자료에 이름이 없는 단지는 빠질 수 있어요. 거리는 모두 직선거리예요.</div></div></div>`;
 }
 
 /* ---------- 겹쳐 뜨는 화면 ---------- */
@@ -1258,7 +1267,7 @@ const redrawTrade = () => { if (S.over === 'detail') drawOver(); else drawScreen
 const noDeals = '<div class="warn"><span>거래 전체 목록을 못 받았어요.</span><button class="link" data-act="redeal">다시 받기</button></div>';
 /* 같은 동에서 비슷한 넓이(전용 12㎡ 안쪽)의 전용 평당가와 견준다 */
 function vPeer(c, t) {
-  const l = inArea(c.area).filter((x) => x !== c).flatMap((x) => (TR.get(x.id) || []).filter((y) => Math.abs(y[0] - t[0]) <= 12).slice(0, 1)).map((y) => rep(y).won * PY / midM2(y)).sort((a, b) => a - b);
+  const l = inArea(c.area).filter((x) => x !== c && !nsOf(x)).flatMap((x) => (TR.get(x.id) || []).filter((y) => Math.abs(y[0] - t[0]) <= 12).slice(0, 1)).map((y) => rep(y).won * PY / midM2(y)).sort((a, b) => a - b);
   if (l.length < 4) return '';
   const mid = l[l.length >> 1], me = rep(t).won * PY / midM2(t), d = Math.round(100 * (me - mid) / mid);
   return `<div class="box"><b>${esc(areaOf(c.area).n)}에서 ${Math.abs(d) < 3 ? '중간쯤인 가격이에요' : `중간보다 ${Math.abs(d)}% ${d > 0 ? '비싸요' : '싸요'}`}</b><span class="sub">비슷한 넓이의 다른 단지 ${l.length}곳과 전용 평당가로 견줬어요. 준공연도, 단지 크기, 위치 차이는 따지지 않았어요.</span></div>`;
@@ -1267,7 +1276,7 @@ function vPeer(c, t) {
 function vAlike(c, t) {
   const me = rep(t).won, z = midM2(t), l = [];
   for (const x of AP.values()) {
-    if (x === c || Math.abs(x.lat - c.lat) > .0136 || !TR.has(x.id)) continue; const d = dist(c, x); if (d > 1500) continue;
+    if (x === c || Math.abs(x.lat - c.lat) > .0136 || !TR.has(x.id) || nsOf(x)) continue; const d = dist(c, x); if (d > 1500) continue;
     const y = TR.get(x.id).filter((q) => Math.abs(midM2(q) - z) <= 3 && Math.abs(rep(q).won - me) <= me * .2).sort((a, b) => Math.abs(midM2(a) - z) - Math.abs(midM2(b) - z))[0];
     if (y) l.push({ x, y, d, w: rep(y).won });
   }
@@ -1276,6 +1285,7 @@ function vAlike(c, t) {
 }
 /* 단지 화면의 실거래 탭: 면적 하나를 골라 최근 계약, 흐름, 계약 목록을 본다 */
 function vTrade(c) {
+  if (nsOf(c)) return '<span class="sub">한 집씩 사고파는 단지가 아니라 실거래가를 보여 드리지 않아요.</span>';
   const tr = TR.get(c.id);
   if (!tr) return trLost([c.gu]) ? lostT() : trBusy.has(c.gu) ? '<span class="sub">실거래가를 받고 있어요.</span>' : '<span class="sub">최근 1년 실거래가를 찾지 못했어요. 거래가 없었거나 단지를 연결하지 못한 경우예요.</span>';
   const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), su = supOf(c.id, t), bc = buyCost(r.won / 10000, midM2(t) > 85), lv = ltvOf(c.gu), nc = needCash(r.won / 10000, midM2(t) > 85, lv), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
@@ -1319,7 +1329,7 @@ function glance(c) {
 function oDetail() {
   const c = AP.get(S.det), r = evalC(c), i = info(c.id), bg = badge(r) || ['-', 't0'], A = areaOf(c.area); let h = '';
   if (S.tab === 0) {
-    h = glance(c) + `<b>${r.out ? '조건 밖: ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 매물과 정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
+    h = glance(c) + `<b>${r.out ? outN(r) + ': ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 매물과 정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
       + `<p class="sub" style="padding-top:12px;border-top:1px solid var(--line)">거리는 모두 직선거리입니다. 실제로 걷는 길은 길찾기로 확인해 주세요.</p>`;
   } else if (S.tab === 1) h = vTrade(c);
   else if (S.tab === 2) h = `<b>1. 지금 나온 매물 보기</b>${links(c)}<b>2. 본 매물 적기 (매매)</b><div class="g2"><label class="fld">가격 (억)<input inputmode="decimal" data-in="i.p" value="${esc(i.p)}" placeholder="예: 9.8"></label>${TR.has(c.id) ? typeSel(c.id, 'i.m', i.m) : ''}<label class="fld">층 (선택)<input inputmode="numeric" data-in="i.f" value="${esc(i.f)}" placeholder="예: 11"></label><label class="fld">공급면적 (평, 선택)<input inputmode="decimal" data-in="i.a" value="${esc(i.a)}" placeholder="예: 33.8"></label></div><div class="box blue" id="gap" aria-live="polite">${gapB(c)}</div><span class="sub">매물은 공식으로 받아 올 수 있는 자료가 없어 직접 보고 적어야 해요. 적은 가격은 추천과 비교에도 쓰여요. 지우면 다시 실거래가를 써요.</span>`;
@@ -1330,7 +1340,7 @@ ${c.bd ? f('아파트 동 수', c.bd + '개', c.hh / c.bd > 350 ? '지도에 그
 <div class="box${none.length ? ' blue' : ''}"><b style="font-size:16px">${none.length ? none.join(', ') + '는 아직 없어요' : '다르면 직접 고치기'}</b><div class="g2"><label class="fld">세대수<input inputmode="numeric" data-in="i.hh" value="${esc(i.hh)}" placeholder="${c.hh || '예: 840'}"></label><label class="fld">준공연도<input inputmode="numeric" data-in="i.yr" value="${esc(i.yr)}" placeholder="${c.yr || '예: 2009'}"></label></div></div>`;
   } else h = `<label class="fld">메모<textarea rows="3" data-in="i.memo" placeholder="직접 가 보고 느낀 점">${esc(i.memo)}</textarea></label><div class="col"><h2>가서 확인할 것</h2>${CHK.map((x, j) => `<label class="row item" style="min-height:48px;gap:12px"><input type="checkbox" data-act="chk" data-v="${j}"${i.c && i.c[j] ? ' checked' : ''}>${x}</label>`).join('')}</div>`;
   const fav = !!P.fav[c.id];
-  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row dh" style="padding:14px 6px 2px 16px;gap:10px">${r.N || r.out || r.ask ? `<span class="big ${bg[1]}" style="width:52px;height:52px">${bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2></div><button class="icon savb" data-act="fav" data-v="${esc(c.id)}" aria-label="단지 저장" aria-pressed="${fav}">${ic(I.star, 22).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}<small>${fav ? '저장됨' : '저장'}</small></button>${closeB}</div><div class="row between dp" style="padding:0 6px 4px 16px"><div class="grow">${priceT(c.id) ? `<b style="color:var(--navy)">${dots(priceT(c.id))}</b>` : ''}${lastT(c) ? `<div class="sub lt">${dots(lastT(c))}</div>` : ''}<div class="sub">${dots(`${guName(A.g)} ${A.n} · ${basic(c)}`)}</div></div><button class="link" data-act="share" data-v="${esc(c.id)}">보내기</button></div><div class="tabs">${['점수', '실거래', '매물', '정보', '메모'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${S.hop.length ? `<button class="link hop" data-act="hop">${ic(I.back, 16)}${esc((AP.get(S.hop[S.hop.length - 1].id) || {}).s || '')} 다시 보기</button>` : ''}${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row dh" style="padding:14px 6px 2px 16px;gap:10px">${r.N || r.out || r.ask ? `<span class="big ${bg[1]}" style="width:52px;height:52px">${bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2></div><button class="icon savb" data-act="fav" data-v="${esc(c.id)}" aria-label="단지 저장" aria-pressed="${fav}">${ic(I.star, 22).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}<small>${fav ? '저장됨' : '저장'}</small></button>${closeB}</div><div class="row between dp" style="padding:0 6px 4px 16px"><div class="grow">${priceT(c.id) ? `<b style="color:var(--navy)">${dots(priceT(c.id))}</b>` : ''}${lastT(c) ? `<div class="sub lt">${dots(lastT(c))}</div>` : ''}<div class="sub">${dots(`${guName(A.g)} ${A.n} · ${basic(c)}`)}</div></div><button class="link" data-act="share" data-v="${esc(c.id)}">보내기</button></div><div class="tabs">${['점수', '실거래', '매물', '정보', '메모'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${S.hop.length ? `<button class="link hop" data-act="hop">${ic(I.back, 16)}${esc((AP.get(S.hop[S.hop.length - 1].id) || {}).s || '')} 다시 보기</button>` : ''}${S.tab < 4 ? nsB(c) : ''}${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
 }
 
 /* ---------- 동작 ---------- */
@@ -1410,7 +1420,7 @@ const ACT = {
   bud: () => { if (!S.bud.own && picks().length) S.bud.l = Math.min(...picks().map((a) => ltvOf(areaOf(a).g))); S.over = 'bud'; drawOver(); }, ltv: (v) => { S.bud.l = +v; S.bud.own = true; drawOver(); },
   budok: () => { const b = budget(S.bud); if (!b) return; S.over = ''; ACT.fl(b.p, 'price'); drawOver(); say(`가격 조건을 ${b.p}억 이하로 정했어요`); },
   retr: () => { retryTr(); draw(); }, retry, reload: () => { S.err = ''; if (!IX) return boot(); if (S.over === 'reg') return drawOver(); if (S.view === 'map' && K.map) return idle(); if (poolMiss().length) return loadPool().then(() => { need(pool()); draw(); }); const A = areaOf(S.area); if (A) loadGu(A.g).then(draw, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); },
-  det: (id, k) => openDet(id, +k || 0), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); },
+  det: (id, k) => openDet(id, +k || 0), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); }, rents: () => { S.rentOpen = !S.rentOpen; drawScreen(); },
   scope: (v) => { S.scope = v; S.more = 30; S.top = null; drawScreen(); const b = $('.scopes [aria-pressed=true]'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' }); },
   price: () => { S.top = ranking(S.sort).ok.slice(0, 5).filter((r) => !info(r.c.id).p).map((r) => r.c.id); if (!S.top.length) return; S.pi = 0; S.dp = S.da = S.dm = S.dh = S.dy = ''; S.back = false; S.view = 'price'; draw(); }, skip: nextPrice,
   saveP: () => { const id = S.top[S.pi], p = parseFloat(S.dp); if (!p) return; setInfo(id, { p: S.dp, ...(S.dm ? { m: S.dm, a: '' } : parseFloat(S.da) ? { a: S.da } : {}), ...(parseFloat(S.dh) ? { hh: S.dh } : {}), ...(parseFloat(S.dy) ? { yr: S.dy } : {}) }); if (P.fl.price && !rgHas(P.fl.price, p)) say(`${AP.get(id).n}: 고른 가격(${rgText('price', P.fl.price)})을 벗어나 목록에서 빠졌어요`); nextPrice(); },

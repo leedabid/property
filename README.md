@@ -14,6 +14,7 @@
 - `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 더 찾는 곳이 없을 때까지(두 번쯤) 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
 - `tools/add_missing.py`: 지도에 아파트 건물만 있고 이름이 없어 빠진 단지를 한국부동산원 목록과 주변 장소의 주소로 찾아 넣음. `match_place.py` 다음에 실행하고, `--write` 없이 돌리면 이미 있는 단지를 가리고 다시 찾아 정확도를 잼
 - `tools/households.py`: 한 단지가 A·B단지, 분양·임대, 동 번호별로 나뉘어 등록돼 세대수가 일부만 들어간 곳을 `tools/households.tsv`(한국부동산원)와 `tools/kapt.tsv`(K-apt, 임대 동 포함)대로 바로잡음. 자료를 다시 만들 때 `match_deals.py` 다음, 맨 마지막에 실행
+- `tools/nosale.py`: 단지 전체가 임대이거나 공무원 임대, 사택이라 매매로 살 수 없는 단지를 K-apt 단지 기본정보로 찾아 `data/nosale.json`에 적음. `households.py` 다음에 실행. 앱은 이 단지를 순위에서 빼고 이유를 보여 줌
 - `tools/`: 자료를 다시 만드는 스크립트
 - `tests/`: 앱을 폰 크기 브라우저로 열어 끝까지 눌러 보는 시험. `git fetch origin prices && node tests/run.js` (Playwright 필요), 아무렇게나 눌러 보는 시험은 `node tests/monkey.js`. 카카오맵은 흉내 낸 것이라 실제 지도는 폰에서 확인해야 함
 
@@ -42,7 +43,7 @@
 - 단지, 역, 학교, 버스정류장, 공원, 도로, 행정구역: © OpenStreetMap 기여자, Overture Maps Foundation. `data/` 폴더의 자료는 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다.
 - 일부 학교와 단지 이름, 지번 위치를 찾는 데 쓴 주소: Overture Places (CDLA Permissive 2.0)
 - 세대수, 준공연도: [한국부동산원 공동주택 단지 식별정보](https://www.data.go.kr/data/15106861/fileData.do) (2026-08-31 기준, 이용허락범위 제한 없음). 주소·이름·길 이름·주변 장소의 주소로 연결했고, 확실하지 않은 단지는 비워 둡니다. 지도에 이름이 없는 단지의 이름과 자리도 이 목록으로 찾았습니다.
-- 일부 단지의 세대수, 준공연도: [국토교통부 공동주택 단지 기본 정보(K-apt)](https://www.data.go.kr/data/15073271/fileData.do) (2026-12-25 기준, 이용허락범위 제한 없음). 한국부동산원 자료로 못 찾은 단지에만 씁니다.
+- 일부 단지의 세대수, 준공연도: [국토교통부 공동주택 단지 기본 정보(K-apt)](https://www.data.go.kr/data/15073271/fileData.do) (2026-12-25 기준, 이용허락범위 제한 없음). 세대수와 준공연도는 한국부동산원 자료로 못 찾은 단지에만 씁니다. 매매로 살 수 없는 단지(분양형태가 임대, 사택 및 관사)도 이 자료로 가려냅니다.
 - 경사(단지 안과 50m 둘레 길의 평균, `tools/slope.py`): Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 실거래가: [국토교통부 아파트 매매 실거래가 상세 자료](https://www.data.go.kr/data/15126468/openapi.do). 해제된 계약은 뺍니다.
 - 지도와 시설 개수: 카카오맵 API
