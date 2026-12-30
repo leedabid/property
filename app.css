@@ -59,6 +59,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .warn{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 12px;border-radius:8px;background:#FFF3D1;color:#4F3A00;font-size:13px}
 .box{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .box.blue{background:var(--soft);border-color:var(--soft)}
+.box.nosale{gap:6px;background:#FFF3D1;border-color:#FFF3D1}.box.nosale b,.box.nosale .sub{color:#4F3A00}
 /* 지도 */
 #mapview{flex:1;min-height:0;display:flex;flex-direction:column}
 #mapwrap{position:relative;flex:1;min-height:0;overflow:hidden;background:#E9EDEF}
