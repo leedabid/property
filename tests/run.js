@@ -217,6 +217,18 @@ const T = {
   async '검색하다 닫고 지도를 열면 적던 이름이 남지 않는다'(o) {
     const p = await o(); await p.evaluate(() => openReg(true)); await p.fill('[data-in=q]', '포레온'); await p.waitForTimeout(400); await p.click('#nav [data-v=map]'); await p.waitForTimeout(400); assert.equal(await p.inputValue('[data-in=q]'), ''); return p;
   },
+  async '실거래 탭: 대출 한도와 지역 규제에 맞춰 필요한 내 돈을 알려 준다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    assert.deepEqual(await p.evaluate(() => IX.gu.map((g, i) => [g, i]).filter(([g, i]) => g.sido !== '서울' && ltvOf(i) === 40).map(([g]) => g.n).sort()), ['과천시', '광명시', '구리시', '기흥구', '동안구', '동탄구', '분당구', '수정구', '수지구', '영통구', '의왕시', '장안구', '중원구', '팔달구', '하남시']);
+    assert.ok(await p.evaluate(() => IX.gu.every((g, i) => g.sido !== '서울' || ltvOf(i) === 40)));
+    /* 6억: 40% 는 2.4억, 세금 660만 + 중개보수 240만. 20억은 한도 4억, 30억은 2억 */
+    const g = (...x) => p.evaluate((v) => { const n = needCash(...v); return [n.loan, n.cash]; }, x);
+    assert.deepEqual(await g(6, false, 40), [24000, 36900]); assert.deepEqual(await g(6, false, 70), [42000, 18900]); assert.equal((await g(20, false, 40))[0], 40000); assert.equal((await g(30, false, 70))[0], 20000);
+    assert.equal(await p.evaluate(() => { S.bud.r = '0'; const n = needCash(6, false, 40).pay; S.bud.r = '4.5'; return n; }), 67); assert.equal(await p.evaluate(() => needCash(6, false, 40).pay), 1216 / 10 + .4 | 0);
+    /* 예산 계산과 같은 규칙이어야 한다: 그 돈으로 살 수 있다고 나와야 함 */
+    assert.deepEqual(await p.evaluate(() => [3, 6, 9, 14, 20, 28].filter((x) => { const n = needCash(x, false, 40), b = budget({ ...S.bud, l: 40, c: String(n.cash / 10000), m: '99999' }); return !b || b.p < x - 1e-9; })), []);
+    await p.evaluate(() => openDet(ranking().ok[0].c.id, 1)); assert.match(await text(p, '#over'), /필요한 내 돈\s+약 [\d.,]+[만억] 원부터\s+대출 최대 [\d.,]+[만억] 원\s+매달 약 [\d,]+만 원씩 30년/); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
