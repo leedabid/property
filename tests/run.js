@@ -29,7 +29,7 @@ const T = {
   },
   async '매매가 안 되는 단지: 순위에서 빼고 까닭을 알리며, 매물 가격을 적으면 다시 넣는다'(o) {
     const p = await o({ state: base({ areas: ['노원구|상계6·7동', '노원구|상계10동', '노원구|상계9동', '노원구|상계8동'], fl: { price: 0, py: 0, hh: 0, yr: 0 } }), key: 1 }); await ready(p);
-    const r = await p.evaluate(() => { const c = [...AP.values()].find((x) => x.n === '상계주공15단지아파트'), R = ranking(), e = evalC(c); return { id: c.id, ns: c.ns, rent: R.ok.filter((x) => 'rgc'.includes(x.c.ns || '-')).length, n: R.ok.length, out: e.out, badge: badge(e)[0], price: priceT(c.id) }; });
+    const r = await p.evaluate(() => { const c = [...AP.values()].find((x) => x.n === '상계주공15단지아파트'), R = ranking(), e = evalC(c); return { id: c.id, ns: NS[c.id], rent: R.ok.filter((x) => 'rgc'.includes(NS[x.c.id] || '-')).length, n: R.ok.length, out: e.out, badge: badge(e)[0], price: priceT(c.id) }; });
     assert.equal(r.ns, 'g'); assert.equal(r.rent, 0); assert.ok(r.n > 5); assert.equal(r.out, '공무원 임대'); assert.equal(r.badge, '매매 불가'); assert.equal(r.price, '');
     await tab(p, 'rank'); await p.click('[data-act=rents]'); assert.match(await text(p), /상계주공15단지/);
     await p.evaluate((id) => openDet(id), r.id); assert.match(await text(p, '#over'), /매매로 살 수 없는 단지예요/);
@@ -37,7 +37,9 @@ const T = {
   },
   async '매매 안 됨 자료를 못 받아도 앱은 그대로 돈다'(o) {
     const p = await o({ state: base() }); await p.route('**/data/nosale.json*', (r) => r.abort()); await p.reload(); await ready(p);
-    assert.ok(await p.evaluate(() => ranking().ok.length) > 5); return p;
+    assert.ok(await p.evaluate(() => ranking().ok.length) > 5); assert.equal(await p.evaluate(() => ranking().outs.filter((r) => r.ns).length), 0);
+    await p.unroute('**/data/nosale.json*'); await p.evaluate(() => loadGu(IX.gu.findIndex((g) => g.n === '노원구')));   // 다시 받으면 먼저 연 구에도 바로 적용된다
+    assert.ok(await p.evaluate(() => [...AP.values()].filter((c) => guName(c.gu) === '동작구' && nsOf(c)).length) > 3); return p;
   },
   async '실거래가를 못 받으면 알리고, 다시 받으면 채운다'(o) {
     let off = true; const p = await o({ state: base(), net: async (r) => { if (off) { await r.abort(); return true; } } });

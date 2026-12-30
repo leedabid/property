@@ -126,15 +126,14 @@ async function getJSON(u) {
 const pending = new Map();
 /* 매매로 살 수 없는 단지(tools/nosale.py): [짧은 이름, 설명]. 못 받으면 표시만 없고 다음 구를 받을 때 다시 받는다. t 는 임대로 등록됐지만 매매 거래가 있는 곳이라 빼지 않는다 */
 const NST = { r: ['임대 단지', '단지 전체가 임대로 등록된 곳이에요. LH·SH 같은 공공임대나 민간임대라 한 집씩 살 수 없어요. 임대 기간이 끝나면 분양으로 바뀌는 곳도 있어요.'], g: ['공무원 임대', '공무원연금공단이 공무원에게 빌려주는 아파트라 한 집씩 살 수 없어요.'], c: ['사택·관사', '회사나 기관이 직원에게 빌려주는 아파트로 등록된 곳이라 한 집씩 살 수 없어요.'] };
-let NS = null, nsP = null;
-const needNS = () => (nsP ||= getJSON(`data/nosale.json?v=${IX.ver}`).then((j) => { NS = j; }).catch(() => { nsP = null; }));
-const nsOf = (c) => (NST[c.ns] && !info(c.id).p ? NST[c.ns] : null);   // 매물 가격을 직접 적었으면 파는 집을 본 것이므로 빼지 않는다
-const nsB = (c) => (nsOf(c) ? `<div class="box nosale"><b>매매로 살 수 없는 단지예요 · ${nsOf(c)[0]}</b><span class="sub">${nsOf(c)[1]}</span><span class="sub">정부 자료(K-apt) 등으로 가려냈어요. 파는 집을 직접 보셨다면 매물 탭에 가격을 적어 주세요. 그러면 다시 추천에 넣어요.</span></div>` : c.ns === 't' ? '<div class="box blue"><b>임대로 등록됐지만 매매 거래가 있어요</b><span class="sub">임대에서 분양으로 바뀌는 중일 수 있어요. 살 수 있는 집인지 중개사무소에서 먼저 확인해 주세요.</span></div>' : '');
+let NS = {}, nsP = null;             // 단지 -> 종류. 늦게 받아도 이미 연 구에 바로 쓰이게 단지에 옮겨 적지 않는다
+const needNS = () => (nsP ||= getJSON(`data/nosale.json?v=${IX.ver}`).then((j) => { NS = Object.assign({}, ...Object.values(j)); }).catch(() => { nsP = null; }));
+const nsOf = (c) => (NST[NS[c.id]] && !info(c.id).p ? NST[NS[c.id]] : null);   // 매물 가격을 직접 적었으면 파는 집을 본 것이므로 빼지 않는다
+const nsB = (c) => (nsOf(c) ? `<div class="box nosale"><b>매매로 살 수 없는 단지예요 · ${nsOf(c)[0]}</b><span class="sub">${nsOf(c)[1]}</span><span class="sub">정부 자료(K-apt) 등으로 가려냈어요. 파는 집을 직접 보셨다면 매물 탭에 가격을 적어 주세요. 그러면 다시 추천에 넣어요.</span></div>` : NS[c.id] === 't' ? '<div class="box blue"><b>임대로 등록됐지만 매매 거래가 있어요</b><span class="sub">임대에서 분양으로 바뀌는 중일 수 있어요. 살 수 있는 집인지 중개사무소에서 먼저 확인해 주세요.</span></div>' : '');
 function loadGu(i) {
   if (GU.has(i)) return Promise.resolve(GU.get(i));
   if (!pending.has(i)) pending.set(i, Promise.all([getJSON(`data/${IX.gu[i].c}.json?v=${IX.ver}`), needNS()]).then(([j]) => {
-    const ns = (NS || {})[IX.gu[i].c] || {};
-    const list = j.rows.map((r) => ({ id: r[0], n: r[1], s: r[1].length > 5 ? r[1].replace(/\s?아파트$/, '') : r[1], lat: r[2], lng: r[3], area: i + ':' + r[4], gu: i, bd: r[5], hh: r[6], yr: r[7], stN: r[8], st: r[9], bu: r[10], scN: r[11], sc: r[12], pkN: r[13], pk: r[14], big: r[15], qu: r[16], quK: r[17], sl: r[18], ns: ns[r[0]] }));
+    const list = j.rows.map((r) => ({ id: r[0], n: r[1], s: r[1].length > 5 ? r[1].replace(/\s?아파트$/, '') : r[1], lat: r[2], lng: r[3], area: i + ':' + r[4], gu: i, bd: r[5], hh: r[6], yr: r[7], stN: r[8], st: r[9], bu: r[10], scN: r[11], sc: r[12], pkN: r[13], pk: r[14], big: r[15], qu: r[16], quK: r[17], sl: r[18] }));
     list.forEach((c) => AP.set(c.id, c)); GU.set(i, list); loadTr(i); return list;
   }).finally(() => pending.delete(i)));
   return pending.get(i);
