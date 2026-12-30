@@ -240,6 +240,10 @@ const T = {
     const p = await o({ state: base() }); await ready(p); await p.evaluate(() => view('tools')); for (const [i, v] of [['ln', '4'], ['lr', '4.2'], ['ly', '30'], ['py', '25']]) await p.fill('#' + i, v);
     const all = () => p.evaluate(() => [...['ln', 'lr', 'ly', 'py', 'm2'].map((i) => $('#' + i).value), $('#lo').innerText].join('|')), was = await all(); assert.match(was, /^4\|4\.2\|30\|25\|82\.6\|.*원리금균등/s); await p.evaluate(() => { document.activeElement.blur(); draw(); }); assert.equal(await all(), was); return p;
   },
+  async '질문을 넘기면 다음 질문은 맨 위부터 보인다'(o) {
+    const p = await o({ state: base({ big: true }) }); await ready(p); await p.setViewportSize({ width: 360, height: 640 }); const top = () => p.evaluate(() => $('#screen .body').scrollTop), down = () => p.evaluate(() => { const b = $('#screen .body'); b.scrollTop = 9999; return b.scrollTop; });
+    await p.evaluate(() => ask(1)); assert.ok(await p.evaluate(() => document.querySelector('.head.ask h1').offsetHeight < 40)); await p.evaluate(() => ask(2)); assert.ok(await down() > 0); await p.evaluate(() => askNext()); assert.equal(await top(), 0); assert.ok(await down() > 0); await p.evaluate(() => askBack()); assert.equal(await top(), 0); return p;
+  },
   async '작은 폰과 큰 글씨에서도 지도 단추가 위쪽 상자를 가리지 않는다'(o) {
     const p = await o({ state: base({ big: true, seenKey: false }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForTimeout(400);
     for (const [w, h] of [[360, 640], [320, 568], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
