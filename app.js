@@ -65,12 +65,13 @@ const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '�
 /* ---------- 저장 ---------- */
 const MAXA = 40;                     // 관심지역은 40개 동까지. 시설 개수를 단지마다 받아 와서 너무 많으면 오래 걸린다
 const SK = 'apt.v2', KK = 'apt.kakaoKey';
-const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, recent: [], last: null, bk: 0, big: false, sd: {}, seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
+const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, recent: [], vs: [], last: null, bk: 0, big: false, sd: {}, seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const pyAdopt = (v) => (Array.isArray(v) ? pyNorm(v.filter((x) => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === 'number' && y >= 0)).map((x) => [x[0], Math.min(INF, x[1])])) : num(v) ? pyNorm([pyBand(v === 10 ? 0 : v)]) : 0);   // 숫자 하나는 첫 버전의 저장값
+const MAXV = 10;                     // 최근 본 단지(P.vs) 수. 한 줄은 [단지 id, 이름, 구 코드]
 /* 저장값이나 백업 파일에서 아는 항목만, 맞는 형식일 때만 가져온다 */
 function adopt(o) {
   if (!obj(o)) return false;
@@ -93,6 +94,7 @@ function adopt(o) {
   }
   if (Array.isArray(o.areas)) P.areas = [...new Set(o.areas.filter((x) => typeof x === 'string'))].slice(0, MAXA);
   if (Array.isArray(o.recent)) P.recent = o.recent.filter((x) => typeof x === 'string').slice(0, 5);
+  if (Array.isArray(o.vs)) P.vs = o.vs.filter((x) => Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === 'string' && y && y.length < 60)).slice(0, MAXV);
   if (obj(o.last) && num(o.last.lat) && num(o.last.lng)) P.last = { lat: o.last.lat, lng: o.last.lng, z: Math.max(1, Math.min(12, num(o.last.z) || 4)), area: String(o.last.area || '') };
   if (obj(o.sd)) { P.sd = {}; for (const id in o.sd) if (/^\d{6}$/.test(o.sd[id])) P.sd[id] = String(o.sd[id]); }
   P.bk = num(o.bk); P.big = !!o.big; P.seenFirst = !!o.seenFirst; P.seenKey = !!o.seenKey; P.sort = String(o.sort || ''); P.av = o.av === 's' ? 's' : ''; P.au = o.au === 'p' ? 'p' : '';
@@ -1076,11 +1078,20 @@ function fact(c, k) {
   const v = val(c, k); if (v == null) return '';
   return { st: () => `${c.stN} ${m(v)}`, sc: () => `${c.scN} ${m(v)}`, pk: () => (v ? m(v) : '바로 옆'), wk: () => v.toFixed(1) + 'km', sl: () => v + '%' }[k]?.() ?? (D[k].k === 'n' ? cntT(c, k) : m(v));
 }
+const redrawSeen = () => { if (S.over === 'reg') drawOver(); else drawScreen(); };
+function seenApt(c) { const v = [c.id, c.s.slice(0, 50), IX.gu[c.gu].c]; P.vs = [v, ...P.vs.filter((x) => x[0] !== c.id)].slice(0, MAXV); save(); }
+const guOf = (code) => IX.gu.findIndex((g) => g.c === code);
+/* 최근 본 단지. 이름과 구만 적어 두어 단지 자료를 받지 않고도 바로 보여 준다 */
+function vSeen(few) {
+  const l = P.vs.filter((v) => IX && guOf(v[2]) >= 0 && (few || !P.fav[v[0]])); if (!l.length) return '';
+  if (few) return `<h2>최근 본 단지</h2><div class="tags">${l.slice(0, 4).map((v) => `<button class="opt" style="padding:0 14px" data-act="seen" data-v="${esc(v[0])}">${esc(v[1])}</button>`).join('')}</div>`;   // 찾기 화면은 구 목록이 밀리지 않게 몇 곳만
+  return `<div class="row between"><h2>최근 본 단지</h2><button class="link" data-act="unseen">모두 지우기</button></div><div class="list">${l.map((v) => `<button data-act="seen" data-v="${esc(v[0])}"><b>${esc(v[1])}</b><span>${esc(guName(guOf(v[2])))}</span></button>`).join('')}</div>`;
+}
 function vFav() {
   const ids = favs(), l = ids.map((id) => AP.get(id)).filter(Boolean), cp = l.filter((c) => P.cmp[c.id]).slice(0, 3);
   const old = ids.length && Date.now() - P.bk > 7 * 864e5;
   return `<div class="head"><h1>저장한 단지</h1></div><div class="body">${old ? `<div class="warn"><span>${P.bk ? '백업한 지 7일이 넘었어요.' : '아직 백업한 적이 없어요.'} 기록은 이 폰에만 있어요.</span><button class="link" data-act="backup">백업</button></div>` : ''}
-${ids.length ? '<span class="sub">2~3곳을 체크하고 아래 단추를 누르면 비교해요.</span>' + l.map((c) => `<div class="row" style="background:#fff;border:1px solid var(--line);border-radius:10px;gap:0"><label style="width:48px;height:56px;display:grid;place-items:center"><input type="checkbox" data-act="cmp" data-v="${esc(c.id)}"${P.cmp[c.id] ? ' checked' : ''} aria-label="${esc(c.n)} 비교하기"></label><button class="grow col" style="min-height:56px;padding:8px 14px 8px 0;justify-content:center;gap:2px;align-items:flex-start;border:0;background:none;text-align:left" data-act="det" data-v="${esc(c.id)}"><b>${esc(c.n)}</b><span class="sub">${dots([scoreT(evalC(c)), priceT(c.id)].filter(Boolean).join(' · '))}</span>${lastT(c) ? `<span class="sub">${dots(lastT(c))}</span>` : ''}${fresh(c.id) ? `<span class="tag">${esc(fresh(c.id))}</span>` : ''}</button></div>`).join('') + (l.length < ids.length ? `<span class="sub">${S.favBusy ? '저장한 단지를 불러오고 있어요.' : `${ids.length - l.length}곳은 지금 자료에서 찾지 못했어요. 적어 둔 기록은 그대로 있어요.`}</span>` : '') : '<h2>저장한 단지가 없어요</h2><span class="sub">단지 화면에서 별 모양의 저장 단추를 누르면 여기에 모여요.</span>'}</div>${l.length > 1 ? `<div class="foot"><button class="btn pri grow" data-act="view" data-v="cmp"${cp.length > 1 ? '' : ' disabled'}>${cp.length > 1 ? `${cp.length}곳 비교하기` : '비교할 단지를 2곳 이상 체크해 주세요'}</button></div>` : ''}`;
+${ids.length ? '<span class="sub">2~3곳을 체크하고 아래 단추를 누르면 비교해요.</span>' + l.map((c) => `<div class="row" style="background:#fff;border:1px solid var(--line);border-radius:10px;gap:0"><label style="width:48px;height:56px;display:grid;place-items:center"><input type="checkbox" data-act="cmp" data-v="${esc(c.id)}"${P.cmp[c.id] ? ' checked' : ''} aria-label="${esc(c.n)} 비교하기"></label><button class="grow col" style="min-height:56px;padding:8px 14px 8px 0;justify-content:center;gap:2px;align-items:flex-start;border:0;background:none;text-align:left" data-act="det" data-v="${esc(c.id)}"><b>${esc(c.n)}</b><span class="sub">${dots([scoreT(evalC(c)), priceT(c.id)].filter(Boolean).join(' · '))}</span>${lastT(c) ? `<span class="sub">${dots(lastT(c))}</span>` : ''}${fresh(c.id) ? `<span class="tag">${esc(fresh(c.id))}</span>` : ''}</button></div>`).join('') + (l.length < ids.length ? `<span class="sub">${S.favBusy ? '저장한 단지를 불러오고 있어요.' : `${ids.length - l.length}곳은 지금 자료에서 찾지 못했어요. 적어 둔 기록은 그대로 있어요.`}</span>` : '') : '<h2>저장한 단지가 없어요</h2><span class="sub">단지 화면에서 별 모양의 저장 단추를 누르면 여기에 모여요.</span>'}${vSeen()}</div>${l.length > 1 ? `<div class="foot"><button class="btn pri grow" data-act="view" data-v="cmp"${cp.length > 1 ? '' : ' disabled'}>${cp.length > 1 ? `${cp.length}곳 비교하기` : '비교할 단지를 2곳 이상 체크해 주세요'}</button></div>` : ''}`;
 }
 /* ---------- 비교 ---------- */
 const CO = ['#2A56C6', '#C2410C', '#0F8A6B'];       // 단지 색. 색을 구별하기 어려워도 알 수 있게 늘 번호와 함께 쓴다
@@ -1209,7 +1220,7 @@ function oReg() {
     else if (S.city) h = `<div class="row"><button class="icon" data-act="city" data-v="" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 style="font-size:18px">${esc(S.city)}</h2></div>${arB()}<div class="g2">${gg.filter(([x]) => x.city === S.city).map(([x, i]) => `<button class="tile" data-act="gu" data-v="${i}">${esc(x.n)}${arGu(i) || ''}</button>`).join('')}</div>`;
     else {
       const rc = P.recent.map((k) => [k, findArea(k)]).filter((x) => x[1]);
-      h = (K.on ? `<button class="btn pri row" style="justify-content:center" data-act="pickon">${ic(I.map)}지도를 보며 고르기</button>` : '') + (rc.length ? `<h2>최근 본 동네</h2><div class="tags">${S.ask ? '' : rc.map(([, a]) => `<button class="opt" style="padding:0 14px;background:var(--soft);color:var(--navy);border-color:var(--navy);font-weight:600" data-act="cdong" data-v="${a}">${esc(areaOf(a).n)}</button>`).join('')}${S.ask ? rc.map(([, a]) => areaChip(a)).join('') : ''}</div>` : '')
+      h = (K.on ? `<button class="btn pri row" style="justify-content:center" data-act="pickon">${ic(I.map)}지도를 보며 고르기</button>` : '') + (S.ask ? '' : vSeen(true)) + (rc.length ? `<h2>최근 본 동네</h2><div class="tags">${S.ask ? '' : rc.map(([, a]) => `<button class="opt" style="padding:0 14px;background:var(--soft);color:var(--navy);border-color:var(--navy);font-weight:600" data-act="cdong" data-v="${a}">${esc(areaOf(a).n)}</button>`).join('')}${S.ask ? rc.map(([, a]) => areaChip(a)).join('') : ''}</div>` : '')
         + (S.sido === 0 ? `<span class="sub">구를 누르세요. 실제 위치와 비슷하게 놓았어요.</span>${arB()}<div class="chips gus">${SEOUL.flat().map((t) => { const x = t && seoul.find(([y]) => y.n === (t === '중구' ? t : t + '구')); return x ? `<button class="tile${t.length > 2 ? ' l3' : ''}" data-act="gu" data-v="${x[1]}">${t}${arGu(x[1]) || ''}</button>` : '<i></i>'; }).join('')}</div>`
           : `<span class="sub">시·군을 누르세요. 가나다 순서예요.</span>${arB()}<div class="chips" style="grid-template-columns:repeat(4,1fr)">${[...new Set(gg.map(([x]) => x.city || x.n))].sort((a, b) => a.localeCompare(b, 'ko')).map((n) => { const x = gg.find(([y]) => !y.city && y.n === n); return x ? `<button class="tile" data-act="gu" data-v="${x[1]}">${n.replace(/[시군]$/, '')}${arGu(x[1]) || ''}</button>` : `<button class="tile" data-act="city" data-v="${n}">${n.replace(/시$/, '')}${AR ? arP(AR.city[n]) : ''}</button>`; }).join('')}</div>`)
         + (K.on || S.ask ? `<button class="btn row" style="justify-content:center" data-act="here">${ic(I.loc)}${S.ask ? '지금 있는 동네 담기' : '지금 있는 곳에서 보기'}</button>` : '');
@@ -1365,7 +1376,7 @@ function view(v) {
   if (v === 'cmp') { S.mon = ''; const l = cmpL(); l.forEach((c) => loadDeals(c.gu)); need(l); }
 }
 function openReg(focus) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; drawOver(); if (!IX) return; loadSearch().then(() => { if (S.over === 'reg' && S.q) drawOver(); }, () => say('검색 자료를 못 받았어요. 연결을 확인해 주세요')); if (focus) { const i = $('[data-in=q]'); if (i) i.focus(); } }
-function openDet(id, tab = 0, hop = []) { S.hop = hop; S.mon = S.ty = ''; S.dn = 10; if (AP.has(id)) { loadDeals(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = tab; S.over = 'detail'; const c = AP.get(id); if (c) need([c]); drawOver(); }
+function openDet(id, tab = 0, hop = []) { S.hop = hop; S.mon = S.ty = ''; S.dn = 10; if (AP.has(id)) { loadDeals(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = tab; S.over = 'detail'; const c = AP.get(id); if (c) { seenApt(c); need([c]); } drawOver(); }
 function setWork(n, lat, lng) { P.work = { n, lat, lng, own: 1 }; P.rework = false; save(); S.pin = null; S.over = ''; condBack(); say('직장을 ' + n + '(으)로 정했어요'); }
 function startPin(n, lat, lng) { S.pin = { n: n || '', at: null }; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (!K.map) return; if (lat) moveTo(lat, lng, 4); else { K.aim = null; K.map.setLevel(4); } }
 function nextPrice() { S.dp = S.da = S.dm = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }
@@ -1430,6 +1441,14 @@ const ACT = {
   show: (id) => { const c = AP.get(id), from = ['rank', 'fav', 'cmp'].includes(S.view) ? S.view : ''; goTo(c.lat, c.lng, 3, { area: c.area, sel: c.id, from }); },
   fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
   cmp: (id) => { if (P.cmp[id]) delete P.cmp[id]; else if (favs().filter((x) => P.cmp[x]).length >= 3) say('비교는 3곳까지 할 수 있어요'); else P.cmp[id] = 1; save(); drawScreen(); },
+  seen: async (id) => {
+    const v = P.vs.find((x) => x[0] === id), at = S.over + S.view; if (!v) return;
+    try { await loadGu(guOf(v[2])); } catch { return say('단지 자료를 못 받았어요. 연결을 확인해 주세요'); }
+    if (S.over + S.view !== at) return;                                          // 받는 사이 다른 화면으로 갔으면 그대로 둔다
+    if (AP.has(id)) return openDet(id);
+    P.vs = P.vs.filter((x) => x !== v); save(); say('이 단지는 지금 자료에 없어요'); redrawSeen();
+  },
+  unseen: () => { P.vs = []; save(); redrawSeen(); },
   peer: (id, k) => { const b = $('#over .body'); openDet(id, 1, [...S.hop, { id: S.det, ty: S.ty, dn: S.dn, y: b ? b.scrollTop : 0 }].slice(-9)); S.ty = k; drawOver(); $('#over .body').scrollTop = 0; }, hop: () => hopBack(),
   chk: (j) => { const c = CHK.map((_, k) => !!(info(S.det).c || [])[k]); c[j] = !c[j]; setInfo(S.det, { c }); },
   az: (v) => { S.az = +v; S.over ? drawOver() : drawMap(); }, sido: (v) => { S.sido = +v; S.gu = -1; S.city = ''; drawOver(); }, gu: (v) => { S.gu = +v; drawOver(); $('#over .body').scrollTop = 0; }, city: (v) => { S.city = v; drawOver(); },
