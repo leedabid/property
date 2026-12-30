@@ -925,6 +925,7 @@ function vCond() {
 /* n: 1 지역, 2 예산과 넓이, 3 중요한 것. one: 홈에서 한 가지만 바꾸러 온 경우 */
 function ask(n, one) {
   S.ask = { n, one: !!one }; S.view = 'ask'; S.pick = false; S.pin = null; S.fg = -1; S.over = '';
+  const b = $('#screen .body'); if (b) b.scrollTop = 0;                   // 앞 질문에서 내린 만큼 다음 질문의 위쪽이 가려지지 않게
   if (n === 1) openReg();
   draw(); fill();
 }
@@ -937,7 +938,7 @@ function askBack() { const a = S.ask; if (a.n === 1 && S.over === 'reg' && (S.q 
 const askHead = (t) => `<div class="head ask"><button class="icon" data-act="askback" aria-label="뒤로">${ic(I.back, 22)}</button><h1 class="grow">${t}</h1>${S.ask.one ? '' : `<span class="sub">${S.ask.n} / 3</span>`}</div>${S.ask.one ? '' : `<div class="steps" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= S.ask.n ? 'on' : ''}"></i>`).join('')}</div>`}`;
 function vAsk() {
   const { n, one } = S.ask; if (n === 1) return '';
-  return askHead(n === 2 ? '예산과 넓이는요?' : '무엇이 중요하세요?') + `<div class="body">${n === 2 ? vFl(['price', 'py']) + (S.more2 || P.fl.hh || P.fl.yr ? vFl(['hh', 'yr']) : '<button class="btn row between" data-act="more2"><span>세대수·준공연도도 정하기</span><span class="sub">안 정해도 돼요</span></button>') + '<p class="sub">매매 기준이에요. 전용면적 59㎡는 약 24평, 84㎡는 약 34평으로 봐요. 잘 모르겠으면 그대로 두고 넘어가도 돼요.</p>' : '<p class="sub">3개 안팎으로 고르면 단지마다 차이가 잘 보여요.</p>' + vWant()}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><button class="btn pri" data-act="asknext">${one ? '다 골랐어요' : n === 2 ? '다음' : '추천 보기'}</button></div>`;
+  return askHead(n === 2 ? '예산과 넓이는요?' : '무엇이 중요하세요?') + `<div class="body">${n === 2 ? vFl(['price', 'py']) + (S.more2 || P.fl.hh || P.fl.yr ? vFl(['hh', 'yr']) : '<button class="btn row between" data-act="more2"><span>세대수·준공연도도 정하기</span><span class="sub">안 정해도 돼요</span></button>') + '<p class="sub">매매 기준이에요. 전용면적 <span class="nb">59㎡는</span> <span class="nb">약 24평</span>, <span class="nb">84㎡는</span> <span class="nb">약 34평</span>으로 봐요. 잘 모르겠으면 그대로 두고 넘어가도 돼요.</p>' : '<p class="sub">3개 안팎으로 고르면 단지마다 차이가 잘 보여요.</p>' + vWant()}</div><div class="foot col"><span class="live" id="live">${liveT()}</span><button class="btn pri" data-act="asknext">${one ? '다 골랐어요' : n === 2 ? '다음' : '추천 보기'}</button></div>`;
 }
 const areasT = () => { const l = picks(), A = areaOf(S.area); return l.length ? areaOf(l[0]).n + (l.length > 1 ? ` 외 ${l.length - 1}곳` : '') : A ? A.n + ' (마지막에 본 동네)' : ''; };
 function vHome() {
