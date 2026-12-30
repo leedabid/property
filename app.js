@@ -211,10 +211,10 @@ function pickAdd(l) {
 }
 const pickDel = (l) => setPicks(picks().filter((a) => !l.includes(a)));
 /* 빼기는 바로 하고, 잘못 눌렀을 때를 위해 되돌리기를 함께 보여 준다 */
-let undoAreas = null;
+let undoAreas = null, undoFile = '';      // undoFile: 백업을 복원하기 바로 전의 기록
 function pickDrop(l) {
   const gone = l.filter(picked); if (!gone.length) return;
-  undoAreas = { l: picks(), scope: S.scope }; pickDel(gone);
+  undoFile = ''; undoAreas = { l: picks(), scope: S.scope }; pickDel(gone);
   say(gone.length > 1 ? `${gone.length}곳을 뺐어요` : `${areaOf(gone[0]).n}을 뺐어요`, true);
 }
 const pickFlip = (a) => (picked(a) ? pickDrop([a]) : pickAdd([a]));
@@ -1087,7 +1087,7 @@ function vCmp() {
   const cell = (b, s) => `<b>${String(b).replace(/^([\d.]+~)([\d.]+㎡)$/, '$1<wbr><span style="white-space:nowrap">$2</span>')}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
   const line = (n, get, best) => { const v = l.map((c, i) => get(c, i)), b = best ? l.map((c, i) => best(c, i) ?? null) : [], known = b.filter((x) => x !== null), mx = Math.max(...known), win = known.length > 1 && known.some((x) => x !== mx); return `<tr><th scope="row">${n}</th>${v.map((x, i) => `<td${win && b[i] === mx ? ' class="best"' : ''}>${x || miss}</td>`).join('')}</tr>`; };
   const table = (rows) => `<table class="cmp"><thead><tr><th scope="col"><span class="sub">비교</span></th>${l.map((c, i) => `<th scope="col"><button data-act="det" data-v="${esc(c.id)}">${no(i)}${esc(c.s)}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
-  const perW = (i) => (ts[i] ? rp[i].won * PY / midM2(ts[i]) : 0), neg = (v) => (v ? -v : null);
+  const needs = l.map((c, i) => (ts[i] ? needCash(rp[i].won / 10000, midM2(ts[i]) > 85, ltvOf(c.gu)) : null)), perW = (i) => (ts[i] ? rp[i].won * PY / midM2(ts[i]) : 0), neg = (v) => (v ? -v : null);
   const pick = zs.length ? `${oldT(l.map((c) => c.gu))}<div class="col" style="gap:6px"><span class="sub">같은 넓이끼리 비교해요 (전용면적)</span><div class="scopes">${zs.map((x) => `<button class="opt" data-act="cs" data-v="${x.z}" aria-pressed="${x === z}">${x.z}㎡ 안팎${x.k < l.length ? ` <small>${x.k}곳</small>` : ''}</button>`).join('')}</div>${ts.some((t) => !t) ? `<span class="sub">${l.filter((_, i) => !ts[i]).map((c) => esc(c.s)).join(', ')}에는 1년 안에 이 넓이의 거래가 없어요.</span>` : ''}</div>` : l.some((c) => trBusy.has(c.gu)) ? '<span class="sub">실거래가를 받고 있어요.</span>' : trLost(l.map((c) => c.gu)) ? lostT() : '<span class="sub">세 단지 모두 최근 1년 실거래가를 찾지 못했어요.</span>'.replace('세 단지', '고른 단지');
   const leg = '<span class="sub">파란 칸이 더 유리한 값이에요.</span>'; let h = '';
   if (S.ct === 0) {
@@ -1099,12 +1099,13 @@ function vCmp() {
 line('공급면적', (c, i) => (us[i] ? cell(us[i][3] ? us[i][0].toFixed(1) + '㎡' : supT(us[i]), supP(us[i]) + (us[i][3] ? ' · 직접 입력' : '')) : ts[i] && '<span class="sub">확인 전</span>')),
       line('최근 계약', (c, i) => ts[i] && cell(eok(ts[i][2][1]), `${dayT(ts[i][2][0])}<br>${ts[i][2][2]}층${ts[i][2][3] ? ' 직거래' : ''}`)),
       line('대표 가격', (c, i) => ts[i] && cell(eok(rp[i].won), rp[i].k > 1 ? `최근 ${rp[i].k}건 가운데값` : '1건'), (c, i) => rp[i] && -rp[i].won),
+      line('필요한 내 돈', (c, i) => { if (!ts[i]) return ''; const n = needs[i]; return cell(eok(n.cash), `대출 ${eok(n.loan)}<br>매달 ${n.pay.toLocaleString()}만`); }, (c, i) => needs[i] && -needs[i].cash),
       line('전용 평당', (c, i) => ts[i] && cell(perT(rp[i].won, ts[i])), (c, i) => neg(perW(i))),
       line('공급 평당', (c, i) => (us[i] ? cell(supPer(rp[i].won, us[i])) : ts[i] && '<span class="sub">확인 전</span>'), (c, i) => (us[i] ? -rp[i].won / supMid(us[i]) : null)),
       line('세대수', (c) => hhOf(c) && cell(hhOf(c).toLocaleString()), (c) => hhOf(c) || null),
       line('준공', (c) => yrOf(c) && cell(yrOf(c) + '년'), (c) => yrOf(c) || null),
       line('가까운 역', (c) => cell(m(c.st), esc(c.stN)), (c) => -c.st),
-      line('총점', (c, i) => esc(scoreT(rs[i])), (c, i) => (rs[i].out ? null : rs[i].s))])}${leg}<span class="sub">대표 가격은 석 달 안 최근 거래(최대 5건)의 가운데값이고 직거래는 뺐어요. 공급면적은 건축물대장에서 전용면적에 계단, 복도, 벽체 같은 주거공용을 더한 값이에요. 찾지 못한 곳은 어림하지 않고 "확인 전"으로 둬요.</span>`;
+      line('총점', (c, i) => esc(scoreT(rs[i])), (c, i) => (rs[i].out ? null : rs[i].s))])}${leg}<span class="sub">대표 가격은 석 달 안 최근 거래(최대 5건)의 가운데값이고 직거래는 뺐어요. 필요한 내 돈은 대출을 한도까지 받고 세금과 중개보수를 더한 어림값이고, 규제지역인지에 따라 대출이 달라요. 공급면적은 건축물대장에서 전용면적에 계단, 복도, 벽체 같은 주거공용을 더한 값이에요. 찾지 못한 곳은 어림하지 않고 "확인 전"으로 둬요.</span>`;
   } else if (S.ct === 1) {
     const ready = ds.every((x) => x), ok = l.map((c, i) => i).filter((i) => ds[i] && ds[i].length);
     h = !ready ? (ds.includes(false) ? noDeals : '<span class="sub">거래를 받고 있어요.</span>') : !ok.length ? '' : `<div class="row between"><h2>가격 흐름</h2>${rngB()}</div><div class="lg">${ok.map((i) => `<span>${no(i)}${esc(l[i].s)}</span>`).join('')}</div>${chart(ok.map((i) => ({ n: l[i].s, co: CO[i], l: ds[i] })))}${table([
@@ -1385,7 +1386,7 @@ const ACT = {
   reset: () => { P.lv = {}; for (const k in FL) P.fl[k] = 0; S.top = null; save(); drawScreen(); say('조건을 모두 껐어요'); },
   flip: (a) => { pickFlip(a); if (S.over === 'reg') drawOver(); else { if (!S.pick && picked(a)) say(`${areaOf(a).n}을 관심지역에 담았어요`); if (K.map) idle(); else draw(); } },
   drop: (v) => { pickDrop(areaSet(v, picks())); redrawAreas(); },
-  undo: () => { if (!undoAreas) return; setPicks([...new Set([...undoAreas.l, ...picks()])].slice(0, MAXA)); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
+  undo: () => { if (undoFile) { Object.assign(P, JSON.parse(undoFile)); undoFile = ''; $('#toast').hidden = true; save(); setBig(); setSort(); S.top = null; return view('fav'); } if (!undoAreas) return; setPicks([...new Set([...undoAreas.l, ...picks()])].slice(0, MAXA)); S.scope = undoAreas.scope; undoAreas = null; $('#toast').hidden = true; redrawAreas(); },
   areas: () => { if (!picks().length) return ACT.reg(); S.back2 = S.over; S.arl = picks(); S.over = 'areas'; $('#toast').hidden = true; drawOver(); },
   arm: (v) => { pickDel(areaSet(v, S.arl)); drawOver(); }, aback: (v) => { pickAdd(areaSet(v, S.arl)); drawOver(); },
   guall: () => { const i = S.over === 'reg' ? S.gu : S.fg; if (i < 0) return; const l = guAreas(i); l.every(picked) ? pickDrop(l) : pickAdd(l); S.over === 'reg' ? drawOver() : drawMap(); },
@@ -1505,7 +1506,7 @@ document.addEventListener('change', async (e) => {
   if (e.target.dataset.in === 'sort') { S.sort = P.sort = e.target.value; save(); S.more = 30; S.top = null; e.target.blur(); drawScreen(); return; }
   if (e.target.id !== 'restore') return;
   const f = e.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); if (j.app !== 'apt' || !adopt(j.data)) throw 0; save(); setBig(); setSort(); say(`복원했어요. 저장한 단지 ${favs().length}곳`); view('fav'); }
+  try { const j = JSON.parse(await f.text()); const was = JSON.stringify(P), had = favs().length || Object.keys(P.info).length; if (j.app !== 'apt' || !adopt(j.data)) throw 0; undoFile = had ? was : ''; undoAreas = null; S.top = null; save(); setBig(); setSort(); view('fav'); say(`복원했어요. 저장한 단지 ${favs().length}곳`, !!had); }
   catch { say('이 앱에서 만든 백업 파일이 아니에요'); }
   e.target.value = '';
 });
