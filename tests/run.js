@@ -27,6 +27,18 @@ const T = {
     const r = await p.evaluate(() => { const l = ranking().ok; return { n: l.length, bad: l.filter((x) => !x.ask && cost(x.c).won > 150000).map((x) => x.c.n) }; });
     assert.ok(r.n > 5); assert.deepEqual(r.bad, []); return p;
   },
+  async '매매가 안 되는 단지: 순위에서 빼고 까닭을 알리며, 매물 가격을 적으면 다시 넣는다'(o) {
+    const p = await o({ state: base({ areas: ['노원구|상계6·7동', '노원구|상계10동', '노원구|상계9동', '노원구|상계8동'], fl: { price: 0, py: 0, hh: 0, yr: 0 } }), key: 1 }); await ready(p);
+    const r = await p.evaluate(() => { const c = [...AP.values()].find((x) => x.n === '상계주공15단지아파트'), R = ranking(), e = evalC(c); return { id: c.id, ns: c.ns, rent: R.ok.filter((x) => 'rgc'.includes(x.c.ns || '-')).length, n: R.ok.length, out: e.out, badge: badge(e)[0], price: priceT(c.id) }; });
+    assert.equal(r.ns, 'g'); assert.equal(r.rent, 0); assert.ok(r.n > 5); assert.equal(r.out, '공무원 임대'); assert.equal(r.badge, '매매 불가'); assert.equal(r.price, '');
+    await tab(p, 'rank'); await p.click('[data-act=rents]'); assert.match(await text(p), /상계주공15단지/);
+    await p.evaluate((id) => openDet(id), r.id); assert.match(await text(p, '#over'), /매매로 살 수 없는 단지예요/);
+    assert.equal(await p.evaluate((id) => { setInfo(id, { p: '5' }); return evalC(AP.get(id)).out; }, r.id), ''); return p;
+  },
+  async '매매 안 됨 자료를 못 받아도 앱은 그대로 돈다'(o) {
+    const p = await o({ state: base() }); await p.route('**/data/nosale.json*', (r) => r.abort()); await p.reload(); await ready(p);
+    assert.ok(await p.evaluate(() => ranking().ok.length) > 5); return p;
+  },
   async '실거래가를 못 받으면 알리고, 다시 받으면 채운다'(o) {
     let off = true; const p = await o({ state: base(), net: async (r) => { if (off) { await r.abort(); return true; } } });
     await ready(p); assert.match(await text(p), /실거래가를 못 받았어요/); assert.equal(await p.evaluate(() => ranking().ok.filter(fits).length), 0);
