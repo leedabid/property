@@ -828,7 +828,8 @@ const tight = (g) => IX.gu[g].sido === '서울' || TIGHT.has(IX.gu[g].n);
 /* 생애최초는 규제지역에서도 70% 이고 집값별 한도는 똑같다(금융위 10.15 대책 FAQ, 2026-06-30 규제지역 추가 때도 유지). 12월 31일에 확인 */
 const ltvOf = (g) => LOAN.ltv[tight(g) && !P.fst ? 0 : 1];
 const fstB = () => `<label class="row item" style="min-height:44px;gap:10px"><input type="checkbox" data-act="fst"${P.fst ? ' checked' : ''}><span>생애 처음 집을 사요 <span class="sub nb">규제지역도 70%까지</span></span></label>`;
-const fstT = (p = 0) => (P.fst ? (p > 12 ? '' : ' 12억 이하 집이면 생애최초 취득세 감면(200만 원까지)도 받을 수 있는데 계산에는 넣지 않았어요.') + ' 부부 모두 집을 가진 적이 없어야 하고, 여섯 달 안에 들어가 살아야 해요.' : '');
+/* 감면: 지방세특례제한법 제36조의3. 40세 미만 300만 원은 2026-12-29 본회의 통과, 2027-01-01 이후 잔금(취득)분부터 */
+const fstT = (p = 0) => (P.fst ? (p > 12 ? '' : ' 12억 이하 집이면 생애최초 취득세 감면(200만 원까지, 40세 미만은 300만 원까지)도 받을 수 있는데 계산에는 넣지 않았어요. 3년 안에 팔거나 세를 주면 다시 내야 해요.') + ' 부부 모두 집을 가진 적이 없어야 하고, 여섯 달 안에 들어가 살아야 해요.' : '');
 const budIn = () => ({ ...S.bud, l: P.fst ? LOAN.ltv[1] : S.bud.l });
 /* p 억짜리 집을 한도까지 빌려 살 때 필요한 내 돈과 매달 갚을 돈(만원). 이자와 기간은 예산 계산에 적은 값을 쓴다 */
 function needCash(p, big, l) {
