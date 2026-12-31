@@ -243,6 +243,15 @@ const T = {
     assert.deepEqual(await p.evaluate(() => [3, 6, 9, 14, 20, 28].filter((x) => { const n = needCash(x, false, 40), b = budget({ ...S.bud, l: 40, c: String(n.cash / 10000), m: '99999' }); return !b || b.p < x - 1e-9; })), []);
     await p.evaluate(() => openDet(ranking().ok[0].c.id, 1)); assert.match(await text(p, '#over'), /필요한 내 돈\s+약 [\d.,]+[만억] 원부터\s+대출 최대 [\d.,]+[만억] 원\s+매달 약 [\d,]+만 원씩 30년/); return p;
   },
+  async '생애최초로 표시하면 규제지역도 70%까지 빌리는 것으로 계산한다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    const loan = () => p.evaluate(() => { const c = AP.get(S.det), t = deal(c).t, w = rep(t).won / 10000; return [ltvOf(c.gu), document.querySelector('#over').textContent.replace(/\s+/g, ' ').includes('생애최초라 집값의 70%'), needCash(6, false, ltvOf(c.gu)).loan, needCash(20, false, ltvOf(c.gu)).loan]; });
+    await p.evaluate(() => openDet(pool().find((c) => deal(c)).id, 1)); assert.deepEqual(await loan(), [40, false, 24000, 40000]);
+    await p.click('[data-act=fst]'); assert.deepEqual(await loan(), [70, true, 42000, 40000]);      // 집값별 한도는 그대로
+    await p.reload(); await ready(p); await p.evaluate(() => { ACT.bud(); }); await p.fill('[data-k=c]', '2'); await p.fill('[data-k=m]', '900');
+    const b1 = await p.evaluate(() => budget(budIn()).p); assert.equal(await p.locator('[data-act=ltv]').count(), 0); await p.click('[data-act=fst]'); assert.equal(await p.locator('[data-act=ltv][data-v="40"][aria-pressed=true]').count(), 1); assert.equal(await p.inputValue('[data-k=c]'), '2'); assert.ok(b1 > await p.evaluate(() => budget(budIn()).p) + 2);
+    await p.evaluate(() => { S.over = ''; drawOver(); }); await pick3(p); await p.evaluate(() => view('cmp')); await p.waitForSelector('[data-act=fst]'); const was = await text(p, '.cmp'); await p.click('[data-act=fst]'); assert.equal(await p.evaluate(() => P.fst), true); assert.notEqual(was, await text(p, '.cmp')); return p;
+  },
   async '백업을 복원하면 전 기록으로 되돌릴 수 있다'(o) {
     const p = await o({ state: base() }); await ready(p); const ids = await p.evaluate(() => { const l = ranking().ok.slice(0, 3).map((r) => r.c.id); P.fav = { [l[0]]: 1 }; P.info = { [l[0]]: { memo: '남향' } }; P.work = null; save(); view('fav'); view('tools'); return l; });
     const put = (d) => p.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'apt', v: 2, data: d })) });
