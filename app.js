@@ -109,7 +109,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, rentOpen: false, area: '', pin: null, sky: false, hill: false, only: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
+const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, rentOpen: false, area: '', pin: null, sky: false, hill: false, only: false, wide: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -744,16 +744,18 @@ function drawNoMap() {
 }
 const markKey = () => `<div class="hkey mkey"><span><i class="t3"></i>잘 맞음</span><span><i class="t2"></i>보통</span><span><i class="t1"></i>아쉬움</span><span><i class="dash"></i>점선: 조건에 안 맞거나 자료가 없음</span><button class="link" data-act="key0">알겠어요</button></div>`;
 const hillKey = () => `<div class="hkey">${tier() === 'apt' ? '<b>단지 길 경사</b>' + HILL.map(([c, l, t], i) => `<span><i class="${c}"></i>${t} ${i < 2 ? `~${l}%` : `${HILL[1][1]}% 넘음`}</span>`).join('') : '확대하면 단지마다 경사(%)가 보여요'}</div>`;
+/* 지도를 크게: 위 상자와 아래 칸을 접는다. 단지를 누르면 그 단지 정보만 아래에 잠깐 나온다. 고르는 중이거나 알릴 오류가 있으면 접지 않는다 */
+const bigMap = () => S.wide && K.on && !S.pick && !S.pin && !S.err;
 function drawMap() {
   if (S.view !== 'map') return;
   const pk = picks(), A = areaOf(S.area), t = S.pick ? `<div class="s"><b class="grow" style="padding-left:14px;font-size:16px">관심지역 고르기</b><button class="find" style="flex:none" data-act="find">${ic(I.search, 18)}이름으로 찾기</button><button class="icon" data-act="nopick" aria-label="고르기 닫기">${ic(I.x, 20)}</button></div>` : `<div class="s"><button class="area" data-act="${pk.length ? 'areas' : 'reg'}"><span>${esc(pk.length > 1 ? `관심지역 ${pk.length}곳` : pk.length ? areaOf(pk[0]).n : A ? A.n : '지역 고르기')}</span>${ic(I.down, 16)}</button><button class="find" data-act="find">${ic(I.search, 18)}동, 역, 아파트 찾기</button></div>${cbar()}${!K.map ? '' : S.hill ? hillKey() : !P.seenKey && tier() === 'apt' && nCond() ? markKey() : ''}`;
-  const tb = $('#topbar'); tb.hidden = !!S.pin; if (tb.h !== t) tb.innerHTML = tb.h = t;
-  $('#ctl').hidden = !K.on;
+  const tb = $('#topbar'); tb.hidden = !!S.pin || bigMap(); if (tb.h !== t) tb.innerHTML = tb.h = t;
+  $('#ctl').hidden = !K.on || bigMap(); const wb = $('#wide'); wb.hidden = !K.on || S.pick || !!S.pin || !!S.err; wb.textContent = S.wide ? '메뉴 보기' : '지도 크게';
   const ch = `${S.pick || S.pin ? '' : `<button data-act="hill" aria-pressed="${S.hill}">경사</button>${!S.hill && nCond() && K.map && tier() === 'apt' ? `<button class="two" data-act="only" aria-pressed="${S.only}">맞는<br>곳만</button>` : ''}${!S.hill && P.seenKey && nCond() ? '<button data-act="key1" aria-label="이름표 색 설명">설명</button>' : ''}`}<button data-act="sky">${S.sky ? '지도' : '위성'}</button><button data-act="zin" aria-label="확대">${ic(I.plus)}</button><button data-act="zout" aria-label="축소">${ic(I.minus)}</button><button data-act="here" aria-label="지금 있는 곳">${ic(I.loc)}</button>`;
   if ($('#ctl').h !== ch) $('#ctl').innerHTML = $('#ctl').h = ch;
   const ct = $('#ctl'); ct.classList.remove('wide'); ct.classList.toggle('wide', !ct.hidden && !tb.hidden && ct.offsetTop < tb.offsetTop + tb.offsetHeight + 6);   // 작은 폰이나 큰 글씨에서 위쪽 상자의 단추를 가리면 두 줄로 놓는다
   if (K.map) drawLabels();
-  const h = S.pick ? pickPanel() : panel(A), p = $('#panel'); p.classList.toggle('pick', S.pick);
+  const h = S.pick ? pickPanel() : panel(A), p = $('#panel'); p.hidden = bigMap() && !AP.has(S.sel); p.classList.toggle('pick', S.pick);
   if (p.h !== h) { const o = p.querySelector('.plist'), y = o && p.k === S.fg + '/' + S.sido ? o.scrollTop : 0; p.innerHTML = p.h = h; const n = p.querySelector('.plist'); if (n) n.scrollTop = y; const c = p.querySelector('.sel'); if (c) c.scrollLeft = 1e5; }
   p.k = S.fg + '/' + S.sido;
 }
@@ -1440,6 +1442,7 @@ const ACT = {
   cdong: (a) => goArea(a),
   zin: () => { K.aim = null; K.map.setLevel(K.map.getLevel() - 1, { animate: true }); }, zout: () => { K.aim = null; K.map.setLevel(K.map.getLevel() + 1, { animate: true }); },
   sky: () => { S.sky = !S.sky; K.map.setMapTypeId(S.sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); drawMap(); },
+  wide: () => { S.wide = !S.wide; if (S.wide) S.sel = ''; drawMap(); },
   only: () => { S.only = !S.only; drawMap(); },
   hill: () => { S.hill = !S.hill; const t = kakao.maps.MapTypeId.TERRAIN; S.hill ? K.map.addOverlayMapTypeId(t) : K.map.removeOverlayMapTypeId(t); drawMap(); },
   here: () => { const add = !!S.ask; if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => { const o = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!add) goTo(o.lat, o.lng, 4); else if (S.ask) askAt(o); }, () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
@@ -1564,7 +1567,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 addEventListener('online', retryTr);
 /* 뒤로 가기: 겹친 화면부터 닫고, 그다음 홈으로 */
 history.replaceState({ b: 1 }, ''); history.pushState({ b: 2 }, '');
-addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, ''); return S.over === 'detail' && S.hop.length ? hopBack() : closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });
+addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, ''); return S.over === 'detail' && S.hop.length ? hopBack() : closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'map' && bigMap()) ACT.wide(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });
 
 /* ---------- 새 버전 ----------
    폰에서는 앱을 다시 열어도 뒤에 남아 있던 옛 화면이 그대로 나올 때가 많다. 돌아올 때마다 서버의 app.js 가 바뀌었는지 보고,
