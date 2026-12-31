@@ -1194,7 +1194,10 @@ function drawAround(f) {
   old.before(...l.slice(0, i)); old.after(...l.slice(i + 1)); box.querySelector('.body').scrollTop = top;
   return true;
 }
-const loadSearch = async () => { if (!SR) { const j = await getJSON(`data/search.json?v=${IX.ver}`); j.apt.forEach((a) => { a[4] = norm(a[0]); a[5] = (guName(a[2]) + IX.gu[a[2]].d[a[3]][0]).replace(/\s/g, ''); }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
+/* 실거래로 신고된 다른 이름(tools/alias.py): 단지 -> 이름. 못 받아도 앱은 그대로 쓴다 */
+let AL = {}, alP = null; const LAW = {};      // LAW: 앱의 동 이름과 다른 법정동
+const needAl = () => (alP ||= getJSON(`data/alias.json?v=${IX.ver}`).then((j) => { AL = j.name; for (const d in j.law) for (const i of j.law[d]) LAW[i] = d; if (S.over === 'detail' && AL[S.det] && !typing('#over')) drawOver(); }).catch(() => { alP = null; }));
+const loadSearch = async () => { if (!SR) { const [j] = await Promise.all([getJSON(`data/search.json?v=${IX.ver}`), needAl()]); j.apt.forEach((a) => { a[4] = norm(a[0]); a[5] = (guName(a[2]) + IX.gu[a[2]].d[a[3]][0] + ' ' + (LAW[a[1]] || '')).replace(/\s/g, ''); a[6] = AL[a[1]] ? norm(AL[a[1]]) : ''; }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
 /* 같은 상표를 다르게 적은 이름을 하나로 맞춘다. 줄임말은 뜻이 하나뿐인 것만 */
 const SAME = [[/이편한|e-편한/g, 'e편한'], [/에스케이/g, 'sk'], [/엘지/g, 'lg'], [/지에스/g, 'gs'], [/케이씨씨/g, 'kcc'], [/더샾|thesharp/g, '더샵'], [/ipark/g, '아이파크'], [/레미안/g, '래미안'], [/(목동)?신시가지/g, '목동']];
 const NICK = { 마래푸: '마포래미안푸르지오', 래대팰: '래미안대치팰리스', 아리팍: '아크로리버파크', 올파포: '올림픽파크포레온', 둔촌주공: '올림픽파크포레온', 경자이: '경희궁자이' };
@@ -1210,9 +1213,9 @@ function search(t, apts = true) {
   r.sort((x, y) => x.w - y.w).splice(8);
   const st = SR.st.filter((x) => x[0].includes(s)).sort((x, y) => x[0].length - y[0].length).slice(0, 6).map((x) => { const g = guAt(x[1], x[2]); return { t: x[0], s: '역' + (g < 0 ? '' : ' · ' + guName(g)), lat: x[1], lng: x[2], z: 4 }; });
   /* 단지: 이어 적은 이름이 먼저고, 띄어 적은 말은 이름이나 구·동에 모두 있으면 된다(대치 래미안) */
-  const k = NICK[a] || a, w = t.split(/\s+/).map(norm).filter(Boolean), fit = (x) => (x[4].includes(k) ? (x[4].startsWith(k) ? 1 : 2) : w.length > 1 && w.some((y) => x[4].includes(y)) && w.every((y) => x[4].includes(y) || x[5].includes(y)) ? 3 : 0);
+  const k = NICK[a] || a, w = t.split(/\s+/).map(norm).filter(Boolean), named = (x, y) => x[4].includes(y) || x[6].includes(y), fit = (x) => (x[4].includes(k) ? (x[4].startsWith(k) ? 1 : 2) : x[6].includes(k) ? 3 : w.length > 1 && w.some((y) => named(x, y)) && w.every((y) => named(x, y) || x[5].includes(y)) ? 4 : 0);
   const hit = apts && a ? SR.apt.map((x) => [fit(x), x]).filter((x) => x[0]).sort((x, y) => x[0] - y[0] || x[1][4].length - y[1][4].length) : []; search.more = hit.length > 25;
-  const ap = hit.slice(0, 25).map(([, x]) => x).map((x) => ({ t: x[0], s: `${guName(x[2])} ${IX.gu[x[2]].d[x[3]][0]}`, id: x[1], gu: x[2] }));
+  const ap = hit.slice(0, 25).map(([, x]) => x).map((x) => ({ t: x[0], s: `${guName(x[2])} ${IX.gu[x[2]].d[x[3]][0]}${x[6] && !w.every((y) => x[4].includes(y) || x[5].includes(y)) && !x[4].includes(k) ? ` · ${AL[x[1]]}` : ''}`, id: x[1], gu: x[2] }));
   return /역$/.test(s) ? [...st, ...ap, ...r] : [...r, ...st, ...ap];
 }
 let FOUND = [];
@@ -1357,7 +1360,7 @@ function oDetail() {
   else if (S.tab === 2) h = `<b>1. 지금 나온 매물 보기</b>${links(c)}<b>2. 본 매물 적기 (매매)</b><div class="g2"><label class="fld">가격 (억)<input inputmode="decimal" data-in="i.p" value="${esc(i.p)}" placeholder="예: 9.8"></label>${TR.has(c.id) ? typeSel(c.id, 'i.m', i.m) : ''}<label class="fld">층 (선택)<input inputmode="numeric" data-in="i.f" value="${esc(i.f)}" placeholder="예: 11"></label><label class="fld">공급면적 (평, 선택)<input inputmode="decimal" data-in="i.a" value="${esc(i.a)}" placeholder="예: 33.8"></label></div><div class="box blue" id="gap" aria-live="polite">${gapB(c)}</div><span class="sub">매물은 공식으로 받아 올 수 있는 자료가 없어 직접 보고 적어야 해요. 적은 가격은 추천과 비교에도 쓰여요. 지우면 다시 실거래가를 써요.</span>`;
   else if (S.tab === 3) {
     const f = (t, v, s) => `<div class="fact"><span class="sub">${t}</span><span><b>${esc(v)}</b>${s ? `<br><span class="sub">${esc(s)}</span>` : ''}</span></div>`, hh = hhOf(c), yr = yrOf(c), none = [!hh && '세대수', !yr && '준공연도'].filter(Boolean);
-    h = `<div>${hh ? f('세대수', hh.toLocaleString() + '세대', i.hh ? '직접 입력' : '정부 자료 · 임대 포함, 일부는 빠졌을 수 있어요') : ''}${yr ? f('준공', yr + '년', myYr(c) ? '직접 입력' : IX.reb ? '정부 자료 또는 지도 자료' : '지도 자료') : ''}
+    h = `<div>${AL[c.id] ? f('다른 이름', AL[c.id], '실거래가는 이 이름으로 신고돼요') : ''}${hh ? f('세대수', hh.toLocaleString() + '세대', i.hh ? '직접 입력' : '정부 자료 · 임대 포함, 일부는 빠졌을 수 있어요') : ''}${yr ? f('준공', yr + '년', myYr(c) ? '직접 입력' : IX.reb ? '정부 자료 또는 지도 자료' : '지도 자료') : ''}
 ${c.bd ? f('아파트 동 수', c.bd + '개', c.hh / c.bd > 350 ? '지도에 그려진 동만 세어 실제보다 적을 수 있어요' : '') : ''}${f('가까운 역', `${c.stN} ${m(c.st)}`)}${f('가까운 초등학교', `${c.scN} ${m(c.sc)}`, '배정 학교와 다를 수 있어요')}${f('버스정류장', m(c.bu))}${f('공원', `${c.pkN} ${c.pk ? m(c.pk) : '바로 옆'}`)}${f('단지 길 경사', '평균 ' + c.sl + '%', hill(c)[2] + ' · 단지 안과 50m 둘레의 길을 평균했어요. 가장 가파른 곳은 이보다 심할 수 있어요')}${f(c.quK ? '지상 철길까지' : '큰길까지', m(c.qu))}<span class="sub">거리는 모두 직선거리예요.</span></div>
 <div class="box${none.length ? ' blue' : ''}"><b style="font-size:16px">${none.length ? none.join(', ') + '는 아직 없어요' : '다르면 직접 고치기'}</b><div class="g2"><label class="fld">세대수<input inputmode="numeric" data-in="i.hh" value="${esc(i.hh)}" placeholder="${c.hh || '예: 840'}"></label><label class="fld">준공연도<input inputmode="numeric" data-in="i.yr" value="${esc(i.yr)}" placeholder="${c.yr || '예: 2009'}"></label></div></div>`;
   } else h = `<label class="fld">메모<textarea rows="3" data-in="i.memo" placeholder="직접 가 보고 느낀 점">${esc(i.memo)}</textarea></label><div class="col"><h2>가서 확인할 것</h2>${CHK.map((x, j) => `<label class="row item" style="min-height:48px;gap:12px"><input type="checkbox" data-act="chk" data-v="${j}"${i.c && i.c[j] ? ' checked' : ''}>${x}</label>`).join('')}</div>`;
@@ -1387,7 +1390,7 @@ function view(v) {
   if (v === 'cmp') { S.mon = ''; const l = cmpL(); l.forEach((c) => loadDeals(c.gu)); need(l); }
 }
 function openReg(focus) { S.over = 'reg'; S.q = ''; S.kq = null; S.gu = -1; S.city = ''; drawOver(); if (!IX) return; loadSearch().then(() => { if (S.over === 'reg' && S.q) drawOver(); }, () => say('검색 자료를 못 받았어요. 연결을 확인해 주세요')); if (focus) { const i = $('[data-in=q]'); if (i) i.focus(); } }
-function openDet(id, tab = 0, hop = []) { S.hop = hop; S.mon = S.ty = ''; S.dn = 10; if (AP.has(id)) { loadDeals(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = tab; S.over = 'detail'; const c = AP.get(id); if (c) { seenApt(c); need([c]); } drawOver(); }
+function openDet(id, tab = 0, hop = []) { S.hop = hop; S.mon = S.ty = ''; S.dn = 10; if (AP.has(id)) { loadDeals(AP.get(id).gu); seenDeal(id); } S.det = id; S.tab = tab; S.over = 'detail'; const c = AP.get(id); if (c) { seenApt(c); need([c]); needAl(); } drawOver(); }
 function setWork(n, lat, lng) { P.work = { n, lat, lng, own: 1 }; P.rework = false; save(); S.pin = null; S.over = ''; condBack(); say('직장을 ' + n + '(으)로 정했어요'); }
 function startPin(n, lat, lng) { S.pin = { n: n || '', at: null }; S.over = ''; S.sel = ''; S.view = 'map'; S.pick = false; S.fg = -1; draw(); openMap(); if (!K.map) return; if (lat) moveTo(lat, lng, 4); else { K.aim = null; K.map.setLevel(4); } }
 function nextPrice() { S.dp = S.da = S.dm = S.dh = S.dy = ''; S.back = false; if (S.pi >= S.top.length - 1) { S.top = null; view('rank'); } else { S.pi++; drawScreen(); } }

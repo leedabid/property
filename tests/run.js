@@ -301,6 +301,13 @@ const T = {
     assert.deepEqual(await f('이편한세상 옥수'), await f('e편한세상 옥수')); assert.deepEqual(await f('에스케이뷰'), await f('SK뷰')); assert.ok((await f('대치 래미안')).every((x) => x.includes('래미안'))); assert.equal((await f('대치 없는이름')).length, 0);
     await p.fill('[data-in=q]', '자이'); await p.waitForFunction(() => document.querySelector('#over').textContent.includes('단지가 더 있어요')); await p.fill('[data-in=q]', '대치 자이'); await p.waitForFunction(() => !document.querySelector('#over').textContent.includes('단지가 더 있어요')); return p;
   },
+  async '이름이 바뀐 단지는 실거래에 신고된 이름으로도 찾고, 단지 화면에 알려 준다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => openReg(true)); await p.waitForFunction(() => SR);
+    const f = (q) => p.evaluate((x) => search(x).filter((y) => y.id), q), one = async (q, id) => { const x = (await f(q)).find((y) => y.id === id); assert.ok(x, q); return x.s; };
+    assert.match(await one('황골마을주공1단지'.slice(0, 7), 'w170451217'), /황골마을주공1/); assert.match(await one('북수원리버파크', 'w300165559'), /북수원리버파크/); assert.match(await one('상동 다정한마을 쌍용', 'w265353330'), /다정한마을/); assert.doesNotMatch(await one('영통포레파크원', 'w170451217'), /황골/);
+    assert.equal((await f('북한산푸르지오')).length, 1); assert.equal((await f('힐스테이트녹번')).some((x) => x.id === 'w901478013'), true);
+    await p.evaluate(async () => { const x = search('북수원리버파크')[0]; await loadGu(x.gu); openDet(x.id, 3); }); assert.match(await text(p, '#over'), /다른 이름\s+북수원리버파크/); return p;
+  },
   async '최근 본 단지가 찾기와 저장 화면에 나오고, 누르면 다시 열린다'(o) {
     const p = await o({ state: { ...base(), vs: [['없는단지', '사라진 단지', 's00'], ['x', '<b>', 's00'], ['y', 3, 's00'], 'z'] } }); await ready(p);
     const id = await p.evaluate(() => { const l = pool().slice(0, 12); for (const c of l) openDet(c.id); openDet(l[5].id); closeOver(); openReg(true); return l[5].id; });
