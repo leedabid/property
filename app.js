@@ -1196,8 +1196,9 @@ function drawAround(f) {
 }
 /* 실거래로 신고된 다른 이름(tools/alias.py): 단지 -> 이름. 못 받아도 앱은 그대로 쓴다 */
 let AL = {}, alP = null; const LAW = {};      // LAW: 앱의 동 이름과 다른 법정동
-const needAl = () => (alP ||= getJSON(`data/alias.json?v=${IX.ver}`).then((j) => { AL = j.name; for (const d in j.law) for (const i of j.law[d]) LAW[i] = d; if (S.over === 'detail' && AL[S.det] && !typing('#over')) drawOver(); }).catch(() => { alP = null; }));
-const loadSearch = async () => { if (!SR) { const [j] = await Promise.all([getJSON(`data/search.json?v=${IX.ver}`), needAl()]); j.apt.forEach((a) => { a[4] = norm(a[0]); a[5] = (guName(a[2]) + IX.gu[a[2]].d[a[3]][0] + ' ' + (LAW[a[1]] || '')).replace(/\s/g, ''); a[6] = AL[a[1]] ? norm(AL[a[1]]) : ''; }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
+const needAl = () => (alP ||= getJSON(`data/alias.json?v=${IX.ver}`).then((j) => { AL = j.name; for (const d in j.law) for (const i of j.law[d]) LAW[i] = d; if (SR) tagApt(); if (S.over === 'detail' && AL[S.det] && !typing('#over')) drawOver(); }).catch(() => { alP = null; }));
+const tagApt = () => SR.apt.forEach((a) => { a[5] = (guName(a[2]) + IX.gu[a[2]].d[a[3]][0] + ' ' + (LAW[a[1]] || '')).replace(/\s/g, ''); a[6] = AL[a[1]] ? norm(AL[a[1]]) : ''; });      // 다른 이름은 검색 자료보다 늦게 올 수 있다
+const loadSearch = async () => { if (SR) needAl(); else { const [j] = await Promise.all([getJSON(`data/search.json?v=${IX.ver}`), needAl()]); j.apt.forEach((a) => { a[4] = norm(a[0]); }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; tagApt(); } };
 /* 같은 상표를 다르게 적은 이름을 하나로 맞춘다. 줄임말은 뜻이 하나뿐인 것만 */
 const SAME = [[/이편한|e-편한/g, 'e편한'], [/에스케이/g, 'sk'], [/엘지/g, 'lg'], [/지에스/g, 'gs'], [/케이씨씨/g, 'kcc'], [/더샾|thesharp/g, '더샵'], [/ipark/g, '아이파크'], [/레미안/g, '래미안'], [/(목동)?신시가지/g, '목동']];
 const NICK = { 마래푸: '마포래미안푸르지오', 래대팰: '래미안대치팰리스', 아리팍: '아크로리버파크', 올파포: '올림픽파크포레온', 둔촌주공: '올림픽파크포레온', 경자이: '경희궁자이' };

@@ -306,7 +306,10 @@ const T = {
     const f = (q) => p.evaluate((x) => search(x).filter((y) => y.id), q), one = async (q, id) => { const x = (await f(q)).find((y) => y.id === id); assert.ok(x, q); return x.s; };
     assert.match(await one('황골마을주공1단지'.slice(0, 7), 'w170451217'), /황골마을주공1/); assert.match(await one('북수원리버파크', 'w300165559'), /북수원리버파크/); assert.match(await one('상동 다정한마을 쌍용', 'w265353330'), /다정한마을/); assert.doesNotMatch(await one('영통포레파크원', 'w170451217'), /황골/);
     assert.equal((await f('북한산푸르지오')).length, 1); assert.equal((await f('힐스테이트녹번')).some((x) => x.id === 'w901478013'), true);
-    await p.evaluate(async () => { const x = search('북수원리버파크')[0]; await loadGu(x.gu); openDet(x.id, 3); }); assert.match(await text(p, '#over'), /다른 이름\s+북수원리버파크/); return p;
+    await p.evaluate(async () => { const x = search('북수원리버파크')[0]; await loadGu(x.gu); openDet(x.id, 3); }); assert.match(await text(p, '#over'), /다른 이름\s+북수원리버파크/);
+    /* 처음에 못 받으면 이름으로만 찾다가, 다음에 받으면 바로 쓴다 */
+    const q = await o({ state: base() }); await q.route('**/data/alias.json*', (r) => r.abort()); await q.reload(); await ready(q); await q.evaluate(() => loadSearch()); const n = () => q.evaluate(() => [search('북수원리버파크').length, search('대월마을').length > 0].join()); assert.equal(await n(), '0,true');
+    await q.unroute('**/data/alias.json*'); await q.evaluate(async () => { await loadSearch(); await alP; }); assert.equal(await n(), '1,true'); return p;
   },
   async '최근 본 단지가 찾기와 저장 화면에 나오고, 누르면 다시 열린다'(o) {
     const p = await o({ state: { ...base(), vs: [['없는단지', '사라진 단지', 's00'], ['x', '<b>', 's00'], ['y', 3, 's00'], 'z'] } }); await ready(p);
