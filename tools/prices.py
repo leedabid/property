@@ -13,7 +13,7 @@ from match_reb import names, norm, like
 
 URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev'
 MONTHS, FRESH, KEEP = 36, 3, 5          # 보관할 달, 매일 다시 받는 달, 면적마다 남길 거래 수
-YEAR, JOBS, LIMIT = 12, 1500, 25 * 60  # p/ 에 쓰는 달, 한 번에 보낼 요청 수, 옛 달을 받는 시간(초). 넘으면 받은 데까지 올리고 다음 날 잇는다
+YEAR, JOBS, LIMIT = 12, 1500, 25 * 60  # p/ 에 쓰는 기간(달. 가장 최근 계약일부터 한 해), 한 번에 보낼 요청 수, 옛 달을 받는 시간(초). 넘으면 받은 데까지 올리고 다음 날 잇는다
 STOP = 45 * 60                          # 최근 석 달도 여기까지만 받는다. 서버가 아주 느린 날 작업 제한 시간(60분)에 걸려 받은 것까지 버리지 않게 한다
 CODES = ('11110 11140 11170 11200 11215 11230 11260 11290 11305 11320 11350 11380 11410 11440 11470 11500 11530 11545 11560 11590 11620 11650 11680 11710 11740 '
          '41111 41113 41115 41117 41131 41133 41135 41150 41171 41173 41192 41194 41196 41210 41220 41250 41271 41273 41281 41285 41287 41290 41310 41360 41370 41390 41410 41430 41450 '
@@ -96,11 +96,15 @@ def recent(t):
         mid += not x[3]
     return out
 
+def year_ago(d):
+    """꼭 한 해 앞의 날. '261231' → '251231'. 2월 29일은 없는 날이 되지만 글자로 견줄 뿐이라 괜찮다"""
+    return f'{int(d[:2]) - 1:02d}{d[2:]}'
+
 def filled(old, want):
     """빈 구 없이 이어서 받아 둔 달. 옛 달을 채우는 중에 일부 구만 긴 흐름이 나오지 않게 한다. 1년치는 늘 쓴다.
     매일 받는 석 달은 따지지 않는다: 달이 바뀐 날 새 달을 한 구라도 못 받으면 3년 흐름이 1년으로 줄기 때문"""
     n = next((j for j, ym in enumerate(want) if j >= FRESH and any(c not in old[ym] for c in CODES)), len(want))
-    return want[:max(n, YEAR)]
+    return want[:max(n, YEAR + 1)]
 
 def middle(d, data, out, last):
     """p/area.json: 구, 시, 동마다 최근 반년 거래의 가운데값(만원) [전용 59㎡, 84㎡]. 지역 고르기 화면에 쓴다. 직거래는 빼고 5건이 안 되면 0"""
@@ -129,14 +133,15 @@ def write(d, old, want):
     link = json.load(open(f'{data}/link.json')); year = {r[0]: r[7] for gu in link for r in json.load(open(f'{data}/{gu}.json'))['rows']}
     same = json.load(open(f'{data}/deals.json')); mix = [i for l in same.values() for i, x in l.items() if x[0]]
     out, hit, miss = attach(link, [(c, r) for ym in want for c, r in old[ym].items()], year, same)
-    n = 0; last = ''; direct = 0; first = want[min(len(want), YEAR) - 1][2:] + '01'
+    n = 0; last = max((x[0] for l in out.values() for types in l.values() for t in types.values() for x in t), default=''); direct = 0
+    first = year_ago(last) if last else ''                              # 달로 자르면 달이 바뀐 날 새 달이 비어 11달치만 남는다
     for gu, l in out.items():
         o = {}
         for i, types in l.items():                                   # 단지 → [[전용㎡, 1년 거래 수, 거래...]...] 거래 많은 면적부터
-            y = {a: v for a, t in types.items() if (v := [x for x in t if x[0] >= first])}
+            y = {a: v for a, t in types.items() if (v := [x for x in t if x[0] > first])}
             if not y: continue
             o[i] = [[a, len(t), *recent(t)] for a, t in sorted(y.items(), key=lambda x: -len(x[1]))]
-            last = max([last] + [t[2][0] for t in o[i]]); direct += sum(x[3] for t in y.values() for x in t)
+            direct += sum(x[3] for t in y.values() for x in t)
         n += len(o); json.dump(o, open(f'{d}/p/{gu}.json', 'w'), separators=(',', ':'))
         json.dump({i: {a: sorted(t, key=lambda x: x[0], reverse=True) for a, t in types.items()} for i, types in l.items()}, open(f'{d}/d/{gu}.json', 'w'), separators=(',', ':'))
     middle(d, data, out, last)

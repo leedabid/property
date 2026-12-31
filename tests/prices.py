@@ -28,6 +28,10 @@ w = prices.months(datetime.date(2027, 1, 1), 36); full = {ym: dict.fromkeys(pric
 full['202701'].popitem(); assert prices.filled(full, w) == w; full[w[20]].popitem(); assert prices.filled(full, w) == w[:20]
 # 오늘 받은 뒤 코드를 올린 때: 받지 않고 다시 쓰기만
 d, n, a, b, was, now = run('push', today=True); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
+# p/ 의 거래 수는 가장 최근 계약일부터 꼭 1년치다(달이 막 바뀌어 새 달이 비어 있어도 줄지 않는다)
+f = prices.year_ago(b['last']); assert f == f"{int(b['last'][:2]) - 1:02d}{b['last'][2:]}"
+for gu in ('s00', 's21', 'g39'):
+    p, q = (json.load(open(f'{d}/{x}/{gu}.json')) for x in 'pd'); assert {(i, t[0]): t[1] for i, l in p.items() for t in l} == {(i, int(m)): k for i, o in q.items() for m, l in o.items() if (k := sum(x[0] > f for x in l))}, gu
 # 실거래에 이름 하나로 신고되는 단지(올림픽파크포레온 1~4단지)는 모두에 붙고, 섞였을 수 있다고 표시한다
 l = [json.load(open(f'{d}/p/s01.json')).get(i) for i in ('w1428384209', 'w1428384215', 'w1428384208', 'w628196160')]; assert l[0] and all(x == l[0] for x in l) and 'w628196160' in b['mix']
 # 이름이 크게 다른 단지(tools/same_names.tsv)는 모두 이어져 있고, 옆 단지에 잘못 이어졌던 곳(tools/wrong_links.tsv)은 제 거래만 갖는다
