@@ -26,6 +26,7 @@ def area(d): a = json.load(open(f'{d}/p/area.json')); assert len(a['gu']) > 60 a
 # 달이 바뀐 날 새 달을 몇 구만 못 받아도 3년 흐름은 그대로고, 옛 달이 비면 그 앞까지만 쓴다
 w = prices.months(datetime.date(2027, 1, 1), 36); full = {ym: dict.fromkeys(prices.CODES, []) for ym in w}; assert w[:2] == ['202701', '202612'] and prices.filled(full, w) == w
 full['202701'].popitem(); assert prices.filled(full, w) == w; full[w[20]].popitem(); assert prices.filled(full, w) == w[:20]
+full[w[5]].popitem(); x = prices.filled(full, w); assert x[-1][2:] <= prices.year_ago('261230')[:4] and len(x) == 14      # 옛 달이 비어도 가장 최근 계약일부터 1년은 늘 들어 있다
 # 오늘 받은 뒤 코드를 올린 때: 받지 않고 다시 쓰기만
 d, n, a, b, was, now = run('push', today=True); assert not n and was == now and b['at'] == a['at'] and b['n'] > 6000 and b['since'] == a['since'], (n, a, b); area(d)
 # p/ 의 거래 수는 가장 최근 계약일부터 꼭 1년치다(달이 막 바뀌어 새 달이 비어 있어도 줄지 않는다)
