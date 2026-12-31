@@ -258,6 +258,7 @@ const T = {
     await p.evaluate(() => openDet(pool().find((c) => deal(c)).id, 1)); assert.deepEqual(await loan(), [40, false, 24000, 40000]);
     await p.click('[data-act=fst]'); assert.deepEqual(await loan(), [70, true, 42000, 40000]);      // 집값별 한도는 그대로
     await p.reload(); await ready(p); await p.evaluate(() => { ACT.bud(); }); await p.fill('[data-k=c]', '2'); await p.fill('[data-k=m]', '900');
+    assert.match(await text(p, '#over'), /40세 미만은 300만 원까지/);
     const b1 = await p.evaluate(() => budget(budIn()).p); assert.equal(await p.locator('[data-act=ltv]').count(), 0); await p.click('[data-act=fst]'); assert.equal(await p.locator('[data-act=ltv][data-v="40"][aria-pressed=true]').count(), 1); assert.equal(await p.inputValue('[data-k=c]'), '2'); assert.ok(b1 > await p.evaluate(() => budget(budIn()).p) + 2);
     await p.evaluate(() => { S.over = ''; drawOver(); }); await pick3(p); await p.evaluate(() => view('cmp')); await p.waitForSelector('[data-act=fst]'); const was = await text(p, '.cmp'); await p.click('[data-act=fst]'); assert.equal(await p.evaluate(() => P.fst), true); assert.notEqual(was, await text(p, '.cmp')); return p;
   },
