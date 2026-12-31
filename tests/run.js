@@ -285,6 +285,13 @@ const T = {
     const bad = await p.evaluate(async (w) => { const m = new Map(); await Promise.all(IX.gu.map(async (g) => { for (const r of (await (await fetch(`data/${g.c}.json`)).json()).rows) m.set(r[0], r[6]); })); return Object.keys(w).filter((i) => m.get(i) !== w[i]); }, want);
     assert.deepEqual(bad, []); return p;
   },
+  async '검색: 띄어 적은 말, 동 이름, 다르게 적은 상표, 줄임말로도 찾는다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => openReg(true)); await p.waitForFunction(() => SR);
+    const f = (q) => p.evaluate((x) => search(x).filter((y) => y.id).map((y) => y.t.replace(/아파트|\s/g, '')), q), has = async (q, n) => { const l = await f(q); assert.ok(l.slice(0, 25).some((x) => x.startsWith(n)), `${q}: ${l.slice(0, 5)}`); };
+    await has('대치 래미안', '래미안대치팰리스'); await has('강남 자이', '개포자이'); await has('목동 신시가지 7단지', '목동7단지'); await has('노원 주공 5단지', '상계주공5단지'); await has('마래푸', '마포래미안푸르지오'); await has('i-park', '아이파크'); await has('목동신시가지8', '목동신시가지8단지');
+    assert.deepEqual(await f('이편한세상 옥수'), await f('e편한세상 옥수')); assert.deepEqual(await f('에스케이뷰'), await f('SK뷰')); assert.ok((await f('대치 래미안')).every((x) => x.includes('래미안'))); assert.equal((await f('대치 없는이름')).length, 0);
+    await p.fill('[data-in=q]', '자이'); await p.waitForFunction(() => document.querySelector('#over').textContent.includes('단지가 더 있어요')); await p.fill('[data-in=q]', '대치 자이'); await p.waitForFunction(() => !document.querySelector('#over').textContent.includes('단지가 더 있어요')); return p;
+  },
   async '최근 본 단지가 찾기와 저장 화면에 나오고, 누르면 다시 열린다'(o) {
     const p = await o({ state: { ...base(), vs: [['없는단지', '사라진 단지', 's00'], ['x', '<b>', 's00'], ['y', 3, 's00'], 'z'] } }); await ready(p);
     const id = await p.evaluate(() => { const l = pool().slice(0, 12); for (const c of l) openDet(c.id); openDet(l[5].id); closeOver(); openReg(true); return l[5].id; });

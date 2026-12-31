@@ -1189,19 +1189,25 @@ function drawAround(f) {
   old.before(...l.slice(0, i)); old.after(...l.slice(i + 1)); box.querySelector('.body').scrollTop = top;
   return true;
 }
-const loadSearch = async () => { if (!SR) { const j = await getJSON(`data/search.json?v=${IX.ver}`); j.apt.forEach((a) => { a[4] = norm(a[0]); }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
-const norm = (s) => s.replace(/아파트|\s/g, '').toLowerCase();
+const loadSearch = async () => { if (!SR) { const j = await getJSON(`data/search.json?v=${IX.ver}`); j.apt.forEach((a) => { a[4] = norm(a[0]); a[5] = (guName(a[2]) + IX.gu[a[2]].d[a[3]][0]).replace(/\s/g, ''); }); j.dong.forEach((a) => { a[4] = a[0].replace(/\d+/g, ''); }); SR = j; } };
+/* 같은 상표를 다르게 적은 이름을 하나로 맞춘다. 줄임말은 뜻이 하나뿐인 것만 */
+const SAME = [[/이편한|e-편한/g, 'e편한'], [/에스케이/g, 'sk'], [/엘지/g, 'lg'], [/지에스/g, 'gs'], [/케이씨씨/g, 'kcc'], [/더샾|thesharp/g, '더샵'], [/ipark/g, '아이파크'], [/레미안/g, '래미안'], [/(목동)?신시가지/g, '목동']];
+const NICK = { 마래푸: '마포래미안푸르지오', 래대팰: '래미안대치팰리스', 아리팍: '아크로리버파크', 올파포: '올림픽파크포레온', 둔촌주공: '올림픽파크포레온', 경자이: '경희궁자이' };
+const norm = (s) => SAME.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase().replace(/아파트|\s/g, '').replace(/i-park/g, 'ipark'));
 /* 아직 다 적지 않은 낱자(ㅋ, 천지인의 점)는 빼고 찾는다 */
 const typed = (t) => t.replace(/[\u3131-\u318E\u1100-\u11FF\u00B7\u2025\s]+$/, '');
 function search(t, apts = true) {
-  if (!SR) return null;
+  search.more = false; if (!SR) return null;
   t = typed(t);
   const s = t.replace(/\s/g, ''), a = norm(t); if (!s) return [];
   const r = [], set = new Set();
   for (const d of SR.dong) if (d[0].includes(s) || d[4].includes(s)) { const k = d[1] + d[0]; if (!set.has(k)) { set.add(k); r.push({ t: d[0], s: guName(d[1]), lat: d[2], lng: d[3], z: 4, w: (d[0].startsWith(s) ? 0 : 1) + d[0].length / 100 }); } }
   r.sort((x, y) => x.w - y.w).splice(8);
   const st = SR.st.filter((x) => x[0].includes(s)).sort((x, y) => x[0].length - y[0].length).slice(0, 6).map((x) => { const g = guAt(x[1], x[2]); return { t: x[0], s: '역' + (g < 0 ? '' : ' · ' + guName(g)), lat: x[1], lng: x[2], z: 4 }; });
-  const ap = apts && a ? SR.apt.filter((x) => x[4].includes(a)).sort((x, y) => (y[4].startsWith(a) - x[4].startsWith(a)) || x[4].length - y[4].length).slice(0, 25).map((x) => ({ t: x[0], s: `${guName(x[2])} ${IX.gu[x[2]].d[x[3]][0]}`, id: x[1], gu: x[2] })) : [];
+  /* 단지: 이어 적은 이름이 먼저고, 띄어 적은 말은 이름이나 구·동에 모두 있으면 된다(대치 래미안) */
+  const k = NICK[a] || a, w = t.split(/\s+/).map(norm).filter(Boolean), fit = (x) => (x[4].includes(k) ? (x[4].startsWith(k) ? 1 : 2) : w.length > 1 && w.some((y) => x[4].includes(y)) && w.every((y) => x[4].includes(y) || x[5].includes(y)) ? 3 : 0);
+  const hit = apts && a ? SR.apt.map((x) => [fit(x), x]).filter((x) => x[0]).sort((x, y) => x[0] - y[0] || x[1][4].length - y[1][4].length) : []; search.more = hit.length > 25;
+  const ap = hit.slice(0, 25).map(([, x]) => x).map((x) => ({ t: x[0], s: `${guName(x[2])} ${IX.gu[x[2]].d[x[3]][0]}`, id: x[1], gu: x[2] }));
   return /역$/.test(s) ? [...st, ...ap, ...r] : [...r, ...st, ...ap];
 }
 let FOUND = [];
@@ -1213,7 +1219,7 @@ function oReg() {
   if (!IX) return `<div class="full"><div class="head" style="padding-right:8px"><h1>어느 지역을 볼까요?</h1>${closeB}</div><div class="body"><b>${S.err ? '단지 자료를 못 받았어요' : '동네 목록을 받고 있어요'}</b>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div></div>`;
   if (S.q.trim()) {
     const l = search(S.q);
-    h = l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.kq || [])], 'found') + (l.length || (S.kq && S.kq.length) ? '' : `<span class="sub">${typed(S.q) ? '담긴 자료에는 없어요.' : '한 글자 넘게 적으면 찾아 드려요.'}</span>`) + (typed(S.q) ? kakaoMore(S.kq) : '');
+    h = l === null ? '<span class="sub">찾을 준비를 하고 있어요.</span>' : results([...l, ...(S.kq || [])], 'found') + (search.more ? '<span class="sub">단지가 더 있어요. "대치 래미안"처럼 동 이름을 함께 적어 보세요.</span>' : '') + (l.length || (S.kq && S.kq.length) ? '' : `<span class="sub">${typed(S.q) ? '담긴 자료에는 없어요.' : '한 글자 넘게 적으면 찾아 드려요.'}</span>`) + (typed(S.q) ? kakaoMore(S.kq) : '');
   } else {
     const g = IX.gu, seoul = g.map((x, i) => [x, i]).filter(([x]) => x.sido === '서울'), gg = g.map((x, i) => [x, i]).filter(([x]) => x.sido !== '서울');
     if (S.gu >= 0) h = `<div class="row"><button class="icon" data-act="gu" data-v="-1" aria-label="다시 고르기">${ic(I.back, 22)}</button><h2 class="grow" style="font-size:18px">${esc(guName(S.gu))}</h2><button class="link" data-act="guall">${guAreas(S.gu).every(picked) ? '모두 빼기' : '전체 담기'}</button></div>${S.ask ? '<span class="sub">동을 잘 모르면 전체 담기를 누르세요.</span>' : ''}${arB()}<div class="wrap">${guAreas(S.gu).map((a) => areaChip(a, AR ? arGu(S.gu, areaOf(a).n) : '')).join('')}</div>`;

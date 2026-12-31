@@ -97,8 +97,9 @@ def recent(t):
     return out
 
 def filled(old, want):
-    """빈 구 없이 이어서 받아 둔 달. 옛 달을 채우는 중에 일부 구만 긴 흐름이 나오지 않게 한다. 1년치는 늘 쓴다"""
-    n = next((j for j, ym in enumerate(want) if any(c not in old[ym] for c in CODES)), len(want))
+    """빈 구 없이 이어서 받아 둔 달. 옛 달을 채우는 중에 일부 구만 긴 흐름이 나오지 않게 한다. 1년치는 늘 쓴다.
+    매일 받는 석 달은 따지지 않는다: 달이 바뀐 날 새 달을 한 구라도 못 받으면 3년 흐름이 1년으로 줄기 때문"""
+    n = next((j for j, ym in enumerate(want) if j >= FRESH and any(c not in old[ym] for c in CODES)), len(want))
     return want[:max(n, YEAR)]
 
 def middle(d, data, out, last):
