@@ -124,7 +124,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .selr{flex:none;gap:4px}.selr .sel{flex:1;min-width:0}.selr .link{padding:0 4px}
 .sel button{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--navy);border-radius:18px;background:var(--soft);color:var(--navy);font-size:13px;font-weight:600}
 .link.up{display:flex;align-items:center;gap:2px;padding-left:0;font-size:16px}
-.seg.wide button{width:72px;min-height:40px}
+.seg.wide button{width:72px;min-height:40px}.seg.half button{flex:1;width:auto;padding:6px 4px}.seg.half button[aria-pressed=true]{background:var(--navy);color:#fff}
 .foot.col{gap:8px}.foot.col>.btn{flex:none}
 .scopes{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.scopes .opt{flex:none;padding:0 14px}
 /* 담은 지역 정리 */
