@@ -65,7 +65,7 @@ const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '�
 /* ---------- 저장 ---------- */
 const MAXA = 40;                     // 관심지역은 40개 동까지. 시설 개수를 단지마다 받아 와서 너무 많으면 오래 걸린다
 const SK = 'apt.v2', KK = 'apt.kakaoKey';
-const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, recent: [], vs: [], last: null, bk: 0, big: false, sd: {}, fst: false, seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // fst: 처음 집을 사는지(생애최초), av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
+const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, no: {}, recent: [], vs: [], last: null, bk: 0, big: false, sd: {}, fst: false, seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // fst: 처음 집을 사는지(생애최초), av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -92,6 +92,7 @@ function adopt(o) {
       if (Array.isArray(i.c)) r.c = CHK.map((_, j) => !!i.c[j]);
       P.info[id] = r; }
   }
+  if (obj(o.no)) { P.no = {}; for (const id in o.no) if (o.no[id]) P.no[id] = 1; }      // 사용자가 추천에서 뺀 단지
   if (Array.isArray(o.areas)) P.areas = [...new Set(o.areas.filter((x) => typeof x === 'string'))].slice(0, MAXA);
   if (Array.isArray(o.recent)) P.recent = o.recent.filter((x) => typeof x === 'string').slice(0, 5);
   if (Array.isArray(o.vs)) P.vs = o.vs.filter((x) => Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === 'string' && y && y.length < 60)).slice(0, MAXV);
@@ -109,7 +110,7 @@ const BIG = 1.2, setBig = () => document.documentElement.classList.toggle('bigte
 setBig();
 
 /* ---------- 상태 ---------- */
-const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, rentOpen: false, area: '', pin: null, sky: false, hill: false, only: false, wide: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
+const S = { view: 'home', hop: [], ask: null, adv: false, rg: {}, more2: false, over: '', sel: '', det: '', tab: 0, scope: 'all', outOpen: false, rentOpen: false, noOpen: false, area: '', pin: null, sky: false, hill: false, only: false, wide: false, pick: false, fg: -1, fz: 0, fit: 0, prev: null, want: false, sido: 0, city: '', gu: -1, q: '', kq: null, wq: '', wkq: null, top: null, pi: 0, dp: '', da: '', dm: '', dh: '', dy: '', back: false, back2: '', arl: [], more: 30, err: '', az: 1 };
 let IX = null;                       // 시·군·구 목록
 const GU = new Map();                // 구 번호 -> 단지 배열
 const AP = new Map();                // 단지 id -> 단지
@@ -352,15 +353,15 @@ function evalC(c) {
   if (f.py) { if (!a) { if (!t) un.push('평수'); } else if (!f.py.some((x) => a >= x[0] && a < x[1])) no(`${a}평`, pyText(f.py)); }
   if (f.hh) { if (!hh) un.push('세대수'); else if (!rgHas(f.hh, hh)) no(`${hh.toLocaleString()}세대`, rgText('hh', f.hh)); }
   if (f.yr) { if (!yr) un.push('준공연도'); else if (!rgHas(f.yr, yr)) no(`${yr}년`, rgText('yr', f.yr)); }
-  const ns = nsOf(c); if (ns) off.length = 0;
-  const out = ns ? ns[0] : off.map(([v, l]) => `${v} (기준 ${l})`).join(', ');
+  const ns = nsOf(c), my = !ns && !!P.no[c.id]; if (ns || my) off.length = 0;
+  const out = ns ? ns[0] : my ? '추천에서 뺀 단지예요' : off.map(([v, l]) => `${v} (기준 ${l})`).join(', ');
   /* ask: 고른 집 조건에 맞는지 모르는 단지. 자료 자체를 안 받은 항목은 모든 단지가 모르므로 여기서 따지지 않는다 */
   const ask = out ? '' : un.filter((x) => (x === '가격' || x === '평수' ? TX || !trBusy.size : IX.reb)).join('·');
-  return { c, out, ns: !!ns, why: ns ? ns[0] : off.length ? off[0][0] : '', hold: out ? '' : hold, ask, s: w ? Math.round(sum / w) : null, rows, n: rows.length, N: keys.length, wait, un };
+  return { c, out, ns: !!ns, no: my, why: ns ? ns[0] : my ? '뺀 단지' : off.length ? off[0][0] : '', hold: out ? '' : hold, ask, s: w ? Math.round(sum / w) : null, rows, n: rows.length, N: keys.length, wait, un };
 }
 const fits = (r) => !r.out && !r.hold && !r.ask;   // 고른 조건에 맞는 것을 모두 확인한 단지
 const tone = (s) => (s == null ? 't0' : s >= 75 ? 't3' : s >= 55 ? 't2' : 't1');
-const outN = (r) => (r.ns ? '매매 불가' : '조건 밖');
+const outN = (r) => (r.ns ? '매매 불가' : r.no ? '내가 뺌' : '조건 밖');
 /* 이름표와 카드에 넣을 점수 칸 */
 function badge(r) {
   if (r.out) return [outN(r), 't0 no'];           // 순위에 없는 점수를 보여 주면 추천 단지와 헷갈린다
@@ -1026,7 +1027,7 @@ function vRelax(R) {
 }
 /* 맞는 단지가 적을 때, 5km 안의 다른 동에서 모든 조건이 확인된 단지를 찾는다. 카카오로 세는 시설 개수는 담은 뒤에 센다 */
 const NEAR = 5000;
-const nearKey = () => JSON.stringify([poolAreas(), P.lv, P.lim, P.fl, P.work]);
+const nearKey = () => JSON.stringify([poolAreas(), P.lv, P.lim, P.fl, P.work, Object.keys(P.no)]);
 async function findNear() {
   const key = nearKey(); if (S.near && S.near.key === key) return;
   const A = poolAreas().map(areaOf), me = S.near = { key, l: null, err: false };
@@ -1056,7 +1057,7 @@ function vRank() {
   const l = poolAreas(), pk = picks(), A = areaOf(l[0]), h = `<div class="head"><h1>추천</h1>${A ? `<button class="link" data-act="${pk.length ? 'areas' : 'reg'}">지역 바꾸기</button>` : ''}</div>${cbar()}`;
   if (!A) return h + '<div class="body"><h2>아직 고른 지역이 없어요</h2><button class="btn pri" data-act="reg">지역 고르기</button></div>';
   if (poolMiss().length) return h + `<div class="body"><h2>${S.err ? '단지 자료를 못 받았어요' : '단지 자료를 받고 있어요'}</h2>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div>`;
-  const R = ranking(S.sort), sure = R.ok.some(fits), rent = R.outs.filter((r) => r.ns), outs = R.outs.filter((r) => !r.ns), few = R.ok.filter(fits).length < 3 && outs.length > 0, many = pk.length > 1, self = (x) => (x === '가격' || x === '평수' ? !TX : !IX.reb), un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N), noTr = poolLost(), hint = few && !wait && !(noTr && (P.fl.price || P.fl.py));
+  const R = ranking(S.sort), sure = R.ok.some(fits), rent = R.outs.filter((r) => r.ns), mine = R.outs.filter((r) => r.no), outs = R.outs.filter((r) => !r.ns && !r.no), few = R.ok.filter(fits).length < 3 && outs.length > 0, many = pk.length > 1, self = (x) => (x === '가격' || x === '평수' ? !TX : !IX.reb), un = [...new Set(R.ok.flatMap((r) => r.un))], blank = un.filter(self), lack = un.filter((x) => !self(x)), wait = R.all.some((r) => r.wait), lost = R.all.some((r) => r.n + r.wait < r.N), noTr = poolLost(), hint = few && !wait && !(noTr && (P.fl.price || P.fl.py));
   const top = R.ok.slice(0, 5), done = top.filter((r) => info(r.c.id).p).length;
   const chips = (r) => {
     const a = r.rows.slice().sort((x, y) => y.s - x.s);
@@ -1080,6 +1081,7 @@ ${blank.length && !noTr ? `<div class="warn" style="padding:10px 12px"><span>${b
 ${lack.length && !noTr ? `<div class="warn" style="padding:10px 12px"><span>${lack.map((x) => `${x === '가격' ? '최근 1년 실거래가' : x === '평수' ? '고른 평수의 최근 1년 거래가' : x + ' 자료가'} 없는 단지 ${R.ok.filter((r) => r.un.includes(x)).length}곳`).join(', ')}은 조건에 맞는지 몰라서 목록 뒤쪽에 '확인 필요'로 남겨 뒀어요.</span></div>` : ''}
 ${R.hold.length ? `<h2>확인 필요</h2><span class="sub">필수 조건을 아직 확인하지 못해 순위에 넣지 않았어요.</span>${R.hold.map(mini).join('')}` : ''}
 ${outs.length ? `<button class="btn" data-act="outs" aria-expanded="${S.outOpen}">조건에서 빠진 단지 ${outs.length}곳 ${S.outOpen ? '접기' : '보기'}</button>${S.outOpen ? outs.map(mini).join('') : ''}` : ''}
+${mine.length ? `<button class="btn" data-act="mines" aria-expanded="${S.noOpen}">내가 뺀 단지 ${mine.length}곳 ${S.noOpen ? '접기' : '보기'}</button>${S.noOpen ? '<span class="sub">단지를 누르면 다시 추천에 넣을 수 있어요.</span>' + mine.map((r) => mini({ ...r, out: '다시 보기' })).join('') : ''}` : ''}
 ${rent.length ? `<button class="btn" data-act="rents" aria-expanded="${S.rentOpen}">매매로 살 수 없는 단지 ${rent.length}곳 ${S.rentOpen ? '접기' : '보기'}</button>${S.rentOpen ? '<span class="sub">단지 전체가 임대이거나 사택이라 순위에서 뺐어요.</span>' + rent.map(mini).join('') : ''}` : ''}</div>`;
 }
 
@@ -1397,8 +1399,8 @@ function glance(c) {
 function oDetail() {
   const c = AP.get(S.det), r = evalC(c), i = info(c.id), bg = badge(r) || ['-', 't0'], A = areaOf(c.area); let h = '';
   if (S.tab === 0) {
-    h = glance(c) + `<b>${r.out ? outN(r) + ': ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 매물과 정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
-      + `<p class="sub" style="padding-top:12px;border-top:1px solid var(--line)">거리는 모두 직선거리입니다. 실제로 걷는 길은 길찾기로 확인해 주세요.</p>`;
+    h = glance(c) + `<b>${r.no ? '' : r.out ? outN(r) + ': ' + esc(r.out) : r.ask ? `확인 필요: ${esc(r.ask)} 자료가 없어 조건에 맞는지 몰라요. 매물과 정보에서 직접 적을 수 있어요` : !r.N ? '점수로 매길 조건을 고르지 않았어요' : r.wait && K.on ? '점수를 계산하고 있어요' : `고른 조건 ${r.N}개 중 ${r.n}개로 계산했어요`}</b>` + on().map((k) => { const s = score(c, k); return `<div class="col" style="gap:5px"><div class="row between"><b>${D[k].t} <span class="sub">${LV[P.lv[k]]}${P.lv[k] === 3 ? ' · ' + limT(k) : ''}</span></b><b>${s === null ? '-' : s + '점'}</b></div>${s === null ? '' : `<div class="bar"><i class="${tone(s)}" style="width:${s}%"></i></div>`}<span class="sub">${esc(ev(c, k))}</span></div>`; }).join('')
+      + `<p class="sub" style="padding-top:12px;border-top:1px solid var(--line)">거리는 모두 직선거리입니다. 실제로 걷는 길은 길찾기로 확인해 주세요.</p>` + (r.ns || r.no ? '' : `<button class="btn" data-act="no" data-v="${esc(c.id)}">마음에 안 들어요. 추천에서 빼기</button>`);
   } else if (S.tab === 1) h = vTrade(c);
   else if (S.tab === 2) h = `<b>1. 지금 나온 매물 보기</b>${links(c)}<b>2. 본 매물 적기 (매매)</b><div class="g2"><label class="fld">가격 (억)<input inputmode="decimal" data-in="i.p" value="${esc(i.p)}" placeholder="예: 9.8"></label>${TR.has(c.id) ? typeSel(c.id, 'i.m', i.m) : ''}<label class="fld">층 (선택)<input inputmode="numeric" data-in="i.f" value="${esc(i.f)}" placeholder="예: 11"></label><label class="fld">공급면적 (평, 선택)<input inputmode="decimal" data-in="i.a" value="${esc(i.a)}" placeholder="예: 33.8"></label></div><div class="box blue" id="gap" aria-live="polite">${gapB(c)}</div><span class="sub">매물은 공식으로 받아 올 수 있는 자료가 없어 직접 보고 적어야 해요. 적은 가격은 추천과 비교에도 쓰여요. 지우면 다시 실거래가를 써요.</span>`;
   else if (S.tab === 3) {
@@ -1408,7 +1410,7 @@ ${c.bd ? f('아파트 동 수', c.bd + '개', c.hh / c.bd > 350 ? '지도에 그
 <div class="box${none.length ? ' blue' : ''}"><b style="font-size:16px">${none.length ? none.join(', ') + '는 아직 없어요' : '다르면 직접 고치기'}</b><div class="g2"><label class="fld">세대수<input inputmode="numeric" data-in="i.hh" value="${esc(i.hh)}" placeholder="${c.hh || '예: 840'}"></label><label class="fld">준공연도<input inputmode="numeric" data-in="i.yr" value="${esc(i.yr)}" placeholder="${c.yr || '예: 2009'}"></label></div></div>`;
   } else h = `<label class="fld">메모<textarea rows="3" data-in="i.memo" placeholder="직접 가 보고 느낀 점">${esc(i.memo)}</textarea></label><div class="col"><h2>가서 확인할 것</h2>${CHK.map((x, j) => `<label class="row item" style="min-height:48px;gap:12px"><input type="checkbox" data-act="chk" data-v="${j}"${i.c && i.c[j] ? ' checked' : ''}>${x}</label>`).join('')}</div>`;
   const fav = !!P.fav[c.id];
-  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row dh" style="padding:14px 6px 2px 16px;gap:10px">${r.N || r.out || r.ask ? `<span class="big ${bg[1]}" style="width:52px;height:52px">${bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2></div><button class="icon savb" data-act="fav" data-v="${esc(c.id)}" aria-label="단지 저장" aria-pressed="${fav}">${ic(I.star, 22).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}<small>${fav ? '저장됨' : '저장'}</small></button>${closeB}</div><div class="row between dp" style="padding:0 6px 4px 16px"><div class="grow">${priceT(c.id) ? `<b style="color:var(--navy)">${dots(priceT(c.id))}</b>` : ''}${lastT(c) ? `<div class="sub lt">${dots(lastT(c))}</div>` : ''}<div class="sub">${dots(`${guName(A.g)} ${A.n} · ${basic(c)}`)}</div></div><button class="link" data-act="share" data-v="${esc(c.id)}">보내기</button></div><div class="tabs">${['점수', '실거래', '매물', '정보', '메모'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${S.hop.length ? `<button class="link hop" data-act="hop">${ic(I.back, 16)}${esc((AP.get(S.hop[S.hop.length - 1].id) || {}).s || '')} 다시 보기</button>` : ''}${S.tab < 4 ? nsB(c) : ''}${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="${esc(c.n)}"><div class="row dh" style="padding:14px 6px 2px 16px;gap:10px">${r.N || r.out || r.ask ? `<span class="big ${bg[1]}" style="width:52px;height:52px">${bg[0]}</span>` : ''}<div class="grow"><h2 style="font-size:19px;line-height:1.35;overflow-wrap:anywhere">${esc(c.s)}</h2></div><button class="icon savb" data-act="fav" data-v="${esc(c.id)}" aria-label="단지 저장" aria-pressed="${fav}">${ic(I.star, 22).replace('fill="none"', fav ? 'fill="currentColor"' : 'fill="none"')}<small>${fav ? '저장됨' : '저장'}</small></button>${closeB}</div><div class="row between dp" style="padding:0 6px 4px 16px"><div class="grow">${priceT(c.id) ? `<b style="color:var(--navy)">${dots(priceT(c.id))}</b>` : ''}${lastT(c) ? `<div class="sub lt">${dots(lastT(c))}</div>` : ''}<div class="sub">${dots(`${guName(A.g)} ${A.n} · ${basic(c)}`)}</div></div><button class="link" data-act="share" data-v="${esc(c.id)}">보내기</button></div><div class="tabs">${['점수', '실거래', '매물', '정보', '메모'].map((t, k) => `<button data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${t}</button>`).join('')}</div><div class="body">${S.hop.length ? `<button class="link hop" data-act="hop">${ic(I.back, 16)}${esc((AP.get(S.hop[S.hop.length - 1].id) || {}).s || '')} 다시 보기</button>` : ''}${S.tab < 4 ? nsB(c) : ''}${r.no ? `<div class="warn"><span>추천에서 뺀 단지예요.</span><button class="link" data-act="no" data-v="${esc(c.id)}">다시 넣기</button></div>` : ''}${h}</div><div class="foot">${K.on ? `<button class="btn grow" data-act="show" data-v="${esc(c.id)}">지도에서 보기</button>` : ''}${P.work ? `<button class="btn grow" data-act="route" data-v="${esc(c.id)}">직장까지 길찾기</button>` : `<button class="btn grow" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button>`}</div></div></div>`;
 }
 
 /* ---------- 동작 ---------- */
@@ -1498,7 +1500,7 @@ const ACT = {
   kb: async (id) => { const n = nameFor(AP.get(id)); let ok = false; try { const w = navigator.clipboard.writeText(n); go('https://kbland.kr/map'); await w; ok = true; } catch { /* 아래에서 안내 */ } say(ok ? '단지 이름을 복사했어요. KB부동산 검색창에 붙여 넣으세요' : `KB부동산에서 "${n}"을 검색해 주세요`); if (S.view === 'price') { S.back = true; drawScreen(); } },
   route: (id) => { const c = AP.get(id), n = (s) => encodeURIComponent(s.replace(/[,/]/g, ' ')); go(`https://map.kakao.com/link/by/traffic/${n(c.n)},${c.lat},${c.lng}/${n(P.work.n)},${P.work.lat},${P.work.lng}`); },
   show: (id) => { const c = AP.get(id), from = ['rank', 'fav', 'cmp', 'news'].includes(S.view) ? S.view : ''; goTo(c.lat, c.lng, 3, { area: c.area, sel: c.id, from }); },
-  fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
+  fav: (id) => { if (P.fav[id]) { delete P.fav[id]; delete P.cmp[id]; delete P.sd[id]; } else { P.fav[id] = Date.now(); if (P.no[id]) { delete P.no[id]; S.top = null; say('저장해서 추천에도 다시 넣었어요'); } seenDeal(id); } save(); drawOver(); if (S.view === 'fav') drawScreen(); },
   cmp: (id) => { if (P.cmp[id]) delete P.cmp[id]; else if (favs().filter((x) => P.cmp[x]).length >= 3) say('비교는 3곳까지 할 수 있어요'); else P.cmp[id] = 1; save(); drawScreen(); },
   seen: async (id) => {
     const v = P.vs.find((x) => x[0] === id), at = S.over + S.view; if (!v) return;
@@ -1507,6 +1509,8 @@ const ACT = {
     if (AP.has(id)) return openDet(id);
     P.vs = P.vs.filter((x) => x !== v); save(); say('이 단지는 지금 자료에 없어요'); redrawSeen();
   },
+  no: (id) => { if (P.no[id]) delete P.no[id]; else P.no[id] = 1; S.top = null; save(); say(P.no[id] ? '추천에서 뺐어요' : '추천에 다시 넣었어요'); draw(); const b = $('#over .body'); if (b) b.scrollTop = 0; },
+  mines: () => { S.noOpen = !S.noOpen; drawScreen(); },
   nf: (v) => { S.nf = !!v; S.nn = 30; drawScreen(); }, nmore: () => { S.nn += 30; drawScreen(); }, newd: (id, k) => { openDet(id, 1); S.ty = k; drawOver(); $('#over .body').scrollTop = 0; },
   unseen: () => { P.vs = []; save(); redrawSeen(); },
   peer: (id, k) => { const b = $('#over .body'); openDet(id, 1, [...S.hop, { id: S.det, ty: S.ty, dn: S.dn, y: b ? b.scrollTop : 0 }].slice(-9)); S.ty = k; drawOver(); $('#over .body').scrollTop = 0; }, hop: () => hopBack(),
