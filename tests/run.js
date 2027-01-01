@@ -340,7 +340,11 @@ const T = {
     const y = () => p.evaluate(() => document.querySelector('#screen .body').scrollTop), was = await y(), b = await p.evaluate(() => { const e = document.querySelectorAll('.nr')[3]; e.click(); return [e.dataset.v, e.dataset.k]; });
     assert.deepEqual(await p.evaluate(() => [S.det, String(S.ty)]), b); await p.goBack(); await p.waitForFunction(() => !S.over && S.view === 'news'); assert.equal(await y(), was);
     await p.evaluate((id) => ACT.show(id), b[0]); await p.goBack(); await p.waitForFunction(() => S.view === 'news'); assert.ok(Math.abs(await y() - was) < 3);
-    await p.click('[data-act=nf][data-v="1"]'); assert.equal(await p.$$eval('.nr', (l) => l.length), Math.min(30, w.few)); await p.goBack(); await p.waitForFunction(() => S.view === 'home'); return p;
+    await p.click('[data-act=nf][data-v="1"]'); assert.equal(await p.$$eval('.nr', (l) => l.length), Math.min(30, w.few));
+    /* 새 버전으로 다시 열어도 고른 것과 펼친 만큼이 그대로다 */
+    await p.evaluate(() => { S.nn = 60; renew(); }); await p.waitForNavigation(); await p.waitForFunction(() => S.view === 'news' && S.nf && S.nn === 60 && counted()); await p.goBack(); await p.waitForFunction(() => S.view === 'home');
+    /* 실거래가 목록을 못 받으면 알리고, 다시 받으면 나온다 */
+    let off = true; const q = await o({ state: base(), net: async (r) => { if (!off || !/p\/index\.json/.test(r.request().url())) return false; await r.abort(); return true; } }); await q.waitForFunction(() => counted()); await q.evaluate(() => view('news')); await q.waitForFunction(() => /실거래가를 못 받았어요/.test(document.querySelector('#screen').innerText)); off = false; await q.click('[data-act=retr]'); await q.waitForSelector('.nr'); return p;
   },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);

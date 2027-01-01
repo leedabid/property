@@ -994,6 +994,7 @@ function vNews() {
   const l = poolAreas(), h = `<div class="head" style="padding-left:4px"><button class="icon" data-act="view" data-v="home" aria-label="홈으로">${ic(I.back, 22)}</button><h1 class="grow">최근 거래</h1></div>`;
   if (!l.length) return h + '<div class="body"><h2>아직 고른 지역이 없어요</h2><button class="btn pri" data-act="reg">지역 고르기</button></div>';
   if (!counted() || poolGus().some((i) => trBusy.has(i) && !OLD.has(i))) return h + `<div class="body"><h2>${S.err ? '단지 자료를 못 받았어요' : '거래를 받고 있어요'}</h2>${S.err ? '<button class="btn pri" data-act="reload">다시 받기</button>' : ''}</div>`;
+  if (!TX || !TX.last) return h + `<div class="body">${lostT()}</div>`;
   const a = newsL(S.nf), row = ({ c, t, x, p, one }) => { const d = p && !x[3] ? x[1] - p[1] : 0; return `<button class="row between nr" data-act="newd" data-v="${esc(c.id)}" data-k="${t[0]}"><span class="col" style="gap:2px;min-width:0"><b>${esc(c.s)}</b><span class="sub">${dots([areaOf(c.area).n, `전용 ${x[4] ? x[4] + '㎡' : t[0] + '㎡대'}`, x[2] + '층'].join(' · '))}</span></span><span class="col" style="gap:2px;text-align:right;flex:none"><b>${eok(x[1])}</b><span class="sub">${x[3] ? '직거래' : !p ? (one ? '1년 안 첫 거래' : '') : d ? `앞 거래보다 ${d > 0 ? '+' : '-'}${manS(Math.abs(d))}` : '앞 거래와 같음'}</span></span></button>`; };
   let day = ''; const rows = a.slice(0, S.nn).map((o) => { const n = o.x[0] !== day; day = o.x[0]; return (n ? `<h2 style="font-size:15px;margin-top:6px">${dayT(day)}</h2>` : '') + row(o); }).join('');
   return h + `<div class="body">${poolLost() ? lostT() : oldT(poolGus())}<span class="sub">${esc(l.length > 1 ? `${areaOf(l[0]).n} 외 ${l.length - 1}곳` : areaOf(l[0]).n)}에서 ${dayT(TX.last)}까지 한 달 동안 계약한 매매예요. 신고는 계약 뒤 30일까지 할 수 있어 며칠 사이의 거래는 더 늘어날 수 있어요.</span>
@@ -1603,7 +1604,7 @@ const UP = { v: self.APPV || '', at: 0, back: Date.now(), born: Date.now(), busy
 const calm = () => !UP.touch && Date.now() - UP.back < 15000 && ['home', 'rank', 'fav', 'cmp', 'news', 'tools', 'map'].includes(S.view) && (!S.over || S.over === 'detail') && !S.pick && !S.pin && !typing('#app') && !($('#key') || {}).value && !(S.view === 'tools' && [...document.querySelectorAll('#screen input[data-in]')].some((x) => x.value));   // 계산기에 적은 값은 저장되지 않는다
 function renew() {
   const y = (q) => { const b = document.querySelector(q + ' .body'); return b ? b.scrollTop : 0; }, d = S.over === 'detail' && AP.get(S.det);
-  SS.set('apt.back', JSON.stringify({ v: S.view, y: y('#screen'), more: S.more, ct: S.ct, cs: S.cs, rng: S.rng, scope: S.scope, d: d ? { id: d.id, gu: d.gu, tab: S.tab, ty: S.ty, dn: S.dn, y: y('#over') } : 0 }));
+  SS.set('apt.back', JSON.stringify({ v: S.view, y: y('#screen'), more: S.more, nn: S.nn, nf: S.nf, ct: S.ct, cs: S.cs, rng: S.rng, scope: S.scope, d: d ? { id: d.id, gu: d.gu, tab: S.tab, ty: S.ty, dn: S.dn, y: y('#over') } : 0 }));
   save(); location.reload();
 }
 async function newVer() {
@@ -1627,7 +1628,7 @@ async function comeBack() {
   const put = async (q, y) => { for (let i = 0; y && i < 67 && !UP.touch; i++) { const b = document.querySelector(q + ' .body'); if (b) { b.scrollTop = y; if (Math.abs(b.scrollTop - y) < 2) return; } await new Promise((ok) => setTimeout(ok, 150)); } }, v = ['rank', 'fav', 'cmp', 'news', 'tools', 'map', 'cond'].includes(o.v) ? o.v : 'home';
   if (v === 'cmp') { await loadFavs(); while (S.favBusy) await new Promise((ok) => setTimeout(ok, 100)); }
   if (UP.touch) return;                                                       // 그사이 다른 것을 눌렀으면 그대로 둔다
-  if (v !== 'home') { view(v); S.more = o.more || 30; if (v !== 'map') drawScreen(); } put('#screen', o.y);
+  if (v !== 'home') { view(v); S.more = o.more || 30; S.nn = o.nn || 30; S.nf = !!o.nf; if (v !== 'map') drawScreen(); } put('#screen', o.y);
   if (obj(o.d)) {
     await loadGu(o.d.gu); if (UP.touch || !AP.has(o.d.id)) return;
     openDet(o.d.id, o.d.tab); S.ty = o.d.ty; S.dn = o.d.dn; const c = AP.get(o.d.id); await Promise.all([loadTr(c.gu), loadDeals(c.gu)]).catch(() => {});
