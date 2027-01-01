@@ -96,7 +96,7 @@ function adopt(o) {
   if (Array.isArray(o.recent)) P.recent = o.recent.filter((x) => typeof x === 'string').slice(0, 5);
   if (Array.isArray(o.vs)) P.vs = o.vs.filter((x) => Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === 'string' && y && y.length < 60)).slice(0, MAXV);
   if (obj(o.last) && num(o.last.lat) && num(o.last.lng)) P.last = { lat: o.last.lat, lng: o.last.lng, z: Math.max(1, Math.min(12, num(o.last.z) || 4)), area: String(o.last.area || '') };
-  if (obj(o.sd)) { P.sd = {}; for (const id in o.sd) if (/^\d{6}$/.test(o.sd[id])) P.sd[id] = String(o.sd[id]); }
+  if (obj(o.sd)) { P.sd = {}; for (const id in o.sd) { const v = o.sd[id]; if (Array.isArray(v)) P.sd[id] = v.filter((x) => typeof x === 'string' && /^\d+\|\d{6}\|\d+\|-?\d+$/.test(x)).slice(0, 300); else if (/^\d{6}$/.test(v)) P.sd[id] = String(v); } }
   P.bk = num(o.bk); P.big = !!o.big; P.fst = !!o.fst; P.seenFirst = !!o.seenFirst; P.seenKey = !!o.seenKey; P.sort = String(o.sort || ''); P.av = o.av === 's' ? 's' : ''; P.au = o.au === 'p' ? 'p' : '';
   return true;
 }
@@ -1101,10 +1101,24 @@ function vPrice() {
 const links = (c) => `<div class="g2"><button class="btn" data-act="naver" data-v="${esc(c.id)}">네이버 부동산</button><button class="btn" data-act="kb" data-v="${esc(c.id)}">KB부동산</button></div><span class="sub">KB부동산은 단지 이름을 복사한 뒤 열어요.</span>`;
 const scoreT = (r) => (r.out ? outN(r) : r.hold ? '확인 필요' : r.s === null ? (r.ask ? '확인 필요' : '점수 없음') : r.s + '점' + (r.ask ? ' (확인 필요)' : ''));
 
-/* 관심 단지에 새 실거래가 올라왔는지: 마지막으로 단지 화면을 열었을 때의 최근 계약일(P.sd)과 견준다 */
-const newest = (id) => (TR.get(id) || []).map((t) => [t[2][0], t[2][1]]).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
-function seenDeal(id) { const d = newest(id); if (d && P.fav[id] && P.sd[id] !== d[0]) { P.sd[id] = d[0]; save(); } }
-function fresh(id) { const d = newest(id); if (!d) return ''; if (!P.sd[id]) { seenDeal(id); return ''; } return d[0] > P.sd[id] ? `새 거래 ${eok(d[1])} · ${dayT(d[0])}` : ''; }
+/* 관심 단지에 새 실거래가 올라왔는지: 마지막으로 단지 화면을 열었을 때 있던 거래(P.sd)와 견준다. 신고는 계약 뒤 30일까지 할 수 있어 이미 본 거래보다 앞선 계약이 나중에 올라오기도 하므로,
+   계약일만 견주지 않는다. 예전에는 계약일 하나만 적어 두었다(글자) */
+const dealKeys = (id) => (TR.get(id) || []).flatMap((t) => t.slice(2).map((x) => ({ k: [t[0], x[0], x[1], x[2]].join('|'), a: String(t[0]), x })));
+function newDeals(id) {
+  const o = P.sd[id], l = dealKeys(id); if (!o) return [];
+  if (!Array.isArray(o)) return l.filter((y) => y.x[0] > o);
+  const was = new Set(o), by = {}; let top = '';
+  for (const k of o) { const [a, d] = k.split('|'); (by[a] = by[a] || []).push(d); if (d > top) top = d; }
+  if (!top && TX) top = TX.last;                                              // 거래가 하나도 없을 때 저장한 단지
+  /* 넓이마다 최근 몇 건만 있어서, 취소된 거래의 빈자리에 더 옛 거래가 들어온 것은 새 거래가 아니다. 두 달 넘게 앞선 계약도 마찬가지 */
+  return l.filter((y) => !was.has(y.k) && dayN(top || y.x[0]) - dayN(y.x[0]) < 60 && !((by[y.a] || []).length >= 5 && y.x[0] < by[y.a].reduce((p, q) => (p < q ? p : q))));
+}
+function seenDeal(id) { const l = dealKeys(id).map((y) => y.k); const c = AP.get(id);
+  if ((l.length || (c && TX && trGu.has(c.gu) && !trBusy.has(c.gu))) && P.fav[id] && !(P.sd[id] && !l.length) && String(P.sd[id]) !== String(l)) { P.sd[id] = l; save(); } }
+function fresh(id) {
+  const l = newDeals(id).sort((a, b) => (a.x[0] < b.x[0] ? 1 : -1)); if (!l.length) { if (!Array.isArray(P.sd[id])) seenDeal(id); return ''; }
+  return `새 거래 ${l.length > 1 ? l.length + '건, 최근 ' : ''}전용 ${l[0].x[4] || l[0].a}㎡ ${eok(l[0].x[1])} · ${dayT(l[0].x[0])}`;
+}
 const favs = () => Object.keys(P.fav).sort((a, b) => P.fav[a] - P.fav[b]);
 /* 비교표에 넣는 실제 값. 점수만 있으면 무엇이 얼마나 다른지 알 수 없다 */
 function fact(c, k) {
