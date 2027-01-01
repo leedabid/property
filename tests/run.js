@@ -374,6 +374,12 @@ const T = {
     for (const bad of ['#a=s00.nope', '#a=s99.w1', '#a=s00.%E0%A4', '#a=', '#x']) { await q.goto('about:blank'); await q.goto(u.split('#')[0] + bad); await q.waitForFunction(() => IX); await q.waitForTimeout(400); assert.equal(await q.evaluate(() => S.over + S.view), 'home'); }
     p.errors.push(...q.errors.filter((x) => !/sessionStorage/.test(x))); return p;      // 빈 쪽(about:blank)에서 나는 것은 앱의 오류가 아니다
   },
+  async '같은 동 단지와의 평당가 비교는 견준 단지가 짝수여도 가운데값으로 한다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    const r = await p.evaluate(() => { const l = inArea(pool()[0].area).filter((x) => !nsOf(x)).slice(0, 5), d = TX.last; for (const x of inArea(l[0].area)) TR.delete(x.id);
+      [110, 100, 104, 116, 300].forEach((w, i) => TR.set(l[i].id, [[84, 1, [d, w * 1000, 5, 0, 84]]])); return [vPeer(l[0], TR.get(l[0].id)[0]), (TR.delete(l[4].id), vPeer(l[0], TR.get(l[0].id)[0]))]; });
+    assert.match(r[0], /중간쯤인 가격/); assert.match(r[0], /다른 단지 4곳/); assert.equal(r[1], ''); return p;      // 100, 104, 116, 300 의 가운데값은 110
+  },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
