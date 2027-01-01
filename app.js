@@ -1613,11 +1613,12 @@ const LINK = /^#a=([a-z]\d+)\.([\w%-]+)$/;
 let linked = (LINK.exec(location.hash) || []).slice(1);
 const cleanUrl = () => (location.hash ? location.pathname + location.search : undefined);
 async function openLink() {
-  const [g, d] = linked; linked = []; if (!g) return false;
-  const i = guOf(g); let id = ''; try { id = decodeURIComponent(d); } catch { /* 깨진 주소 */ }
-  try { if (i >= 0) await loadGu(i); } catch { say('단지 자료를 못 받았어요. 링크를 다시 눌러 주세요'); return true; }
+  const [g, d] = linked; linked = []; if (!g) return;
+  const i = guOf(g), me = openLink.n = (openLink.n || 0) + 1, at = S.over + S.view + S.det, moved = () => openLink.n !== me || S.over + S.view + S.det !== at; let id = '';   // 받는 사이 다른 링크를 누르거나 다른 화면으로 갔으면 그대로 둔다
+  try { id = decodeURIComponent(d); } catch { /* 깨진 주소 */ }
+  try { if (i >= 0) await loadGu(i); } catch { if (!moved()) say('단지 자료를 못 받았어요. 링크를 다시 눌러 주세요'); return; }
+  if (moved()) return;
   if (i < 0 || !AP.has(id)) say('링크의 단지를 찾지 못했어요. 이름으로 찾아보세요'); else { openDet(id); loadTr(i); }
-  return true;
 }
 history.replaceState({ b: 1 }, '', cleanUrl()); history.pushState({ b: 2 }, '');
 addEventListener('popstate', () => { const k = LINK.exec(location.hash); if (k) { linked = k.slice(1); history.replaceState({ b: 2 }, '', cleanUrl()); if (IX) openLink(); return; } if (S.over) { history.pushState({ b: 2 }, ''); return S.over === 'detail' && S.hop.length ? hopBack() : closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'map' && bigMap()) ACT.wide(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });

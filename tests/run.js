@@ -369,6 +369,8 @@ const T = {
     await q.reload(); await q.waitForFunction(() => IX); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => S.over), '');
     /* 이미 열려 있는 앱에서 링크를 눌러도 열린다 */
     await q.evaluate((h) => { location.hash = h; }, new URL(u).hash); await q.waitForFunction((x) => S.over === 'detail' && S.det === x, id); await q.goBack(); await q.waitForFunction(() => !S.over);
+    /* 받는 사이 다른 화면으로 가거나 다른 링크를 누르면 먼저 누른 링크는 열지 않는다 */
+    await q.evaluate(async ([g, i]) => { const real = loadGu; let go; loadGu = () => new Promise((ok) => { go = ok; }); linked = [g, i]; const a = openLink(); view('tools'); go(); await a; linked = [g, i]; const b = openLink(), one = go; linked = [g, 'zz']; const c = openLink(); one(); await b; go(); await c; loadGu = real; }, new URL(u).hash.slice(3).split('.')); assert.equal(await q.evaluate(() => S.over + S.view), 'tools');
     for (const bad of ['#a=s00.nope', '#a=s99.w1', '#a=s00.%E0%A4', '#a=', '#x']) { await q.goto('about:blank'); await q.goto(u.split('#')[0] + bad); await q.waitForFunction(() => IX); await q.waitForTimeout(400); assert.equal(await q.evaluate(() => S.over + S.view), 'home'); }
     p.errors.push(...q.errors.filter((x) => !/sessionStorage/.test(x))); return p;      // 빈 쪽(about:blank)에서 나는 것은 앱의 오류가 아니다
   },
