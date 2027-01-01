@@ -380,6 +380,13 @@ const T = {
       [110, 100, 104, 116, 300].forEach((w, i) => TR.set(l[i].id, [[84, 1, [d, w * 1000, 5, 0, 84]]])); return [vPeer(l[0], TR.get(l[0].id)[0]), (TR.delete(l[4].id), vPeer(l[0], TR.get(l[0].id)[0]))]; });
     assert.match(r[0], /중간쯤인 가격/); assert.match(r[0], /다른 단지 4곳/); assert.equal(r[1], ''); return p;      // 100, 104, 116, 300 의 가운데값은 110
   },
+  async '마음에 안 드는 단지를 추천에서 빼면 다음 단지가 올라오고, 다시 넣을 수 있다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => view('rank')); const l = () => p.evaluate(() => ranking().ok.map((r) => r.c.id)), was = await l(), id = was[0], sh = (n) => p.evaluate((x) => document.querySelector(x).innerText, n);
+    await p.click(`.card[data-v="${id}"]`); await p.click('[data-act=no]'); assert.match(await sh('#over'), /추천에서 뺀 단지예요/); assert.match(await sh('#over'), /내가 뺌/); await p.click('#over [data-act=close] >> nth=1'); assert.deepEqual(await l(), was.slice(1)); assert.equal(await p.$(`.card[data-v="${id}"]`), null);
+    await p.reload(); await ready(p); assert.deepEqual(await l(), was.slice(1)); await p.evaluate(() => view('rank')); await p.click('[data-act=mines]'); await p.click(`.mini[data-v="${id}"]`); await p.click('#over .warn [data-act=no]'); assert.deepEqual(await l(), was);
+    await p.evaluate((x) => { ACT.no(x); ACT.fav(x); }, id); assert.deepEqual(await l(), was);      // 저장하면 마음에 든 것이라 다시 넣는다
+    assert.deepEqual(await p.evaluate(() => { adopt({ no: { a: 1, b: 0 } }); const r = Object.keys(P.no); adopt({ no: 'x' }); P.no = {}; return r; }), ['a']); return p;
+  },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
