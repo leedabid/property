@@ -346,6 +346,21 @@ const T = {
     /* 실거래가 목록을 못 받으면 알리고, 다시 받으면 나온다 */
     let off = true; const q = await o({ state: base(), net: async (r) => { if (!off || !/p\/index\.json/.test(r.request().url())) return false; await r.abort(); return true; } }); await q.waitForFunction(() => counted()); await q.evaluate(() => view('news')); await q.waitForFunction(() => /실거래가를 못 받았어요/.test(document.querySelector('#screen').innerText)); off = false; await q.click('[data-act=retr]'); await q.waitForSelector('.nr'); return p;
   },
+  async '저장한 단지의 새 거래: 늦게 신고된 앞선 계약도 알리고, 열어 보면 사라진다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    const r = await p.evaluate(() => {
+      const c = pool().find((x) => (TR.get(x.id) || []).some((t) => t.length === 7)), id = c.id, keep = JSON.stringify(TR.get(id)), t = () => TR.get(id).find((x) => x.length === 7), set = (f) => { TR.set(id, JSON.parse(keep)); f && f(t()); return fresh(id); }, out = {};
+      const ago = (d, n) => { const x = new Date(dayN(d) * 864e5 - n * 864e5).toISOString(); return x.slice(2, 4) + x.slice(5, 7) + x.slice(8, 10); }, top = TR.get(id).flatMap((x) => x.slice(2)).map((x) => x[0]).sort().pop();
+      P.fav[id] = 1; seenDeal(id); out.same = set(); const was = P.sd[id];
+      out.late = set((x) => { x[2] = [top, 99999, 3, 0, x[2][4]]; x.splice(3, 0, [ago(top, 1), 88888, 4, 0, x[2][4]]); });
+      out.old = set((x) => x.push([ago(x[6][0], 1), 77777, 2, 0, x[2][4]]));                     // 취소된 자리에 들어온 더 옛 거래
+      out.next = set((x) => x.splice(2, 0, [ago(top, -2), 120000, 9, 0, x[2][4]]));
+      P.sd[id] = ago(top, 1); set(); out.str = fresh(id); P.sd[id] = top; out.up = fresh(id) + Array.isArray(P.sd[id]);  // 예전 저장값
+      P.sd[id] = []; out.none = fresh(id); P.sd[id] = was; set((x) => x.splice(2, 0, [ago(top, -2), 120000, 9, 0, x[2][4]])); view('fav'); out.row = document.querySelector('#screen').innerText.match(/새 거래 전용 [\d.]+㎡ 12억/) !== null; openDet(id, 1); closeOver(); out.seen = fresh(id); save(); return { ...out, id };
+    });
+    assert.equal(r.same, ''); assert.match(r.late, /^새 거래 2건, 최근 /); assert.equal(r.old, ''); assert.match(r.next, /^새 거래 전용 [\d.]+㎡ 12억/); assert.match(r.str, /^새 거래/); assert.equal(r.up, 'true'); assert.match(r.none, /^새 거래/); assert.ok(r.row); assert.equal(r.seen, '');
+    await p.reload(); await ready(p); assert.ok(await p.evaluate((id) => Array.isArray(P.sd[id]) && P.sd[id].length > 4, r.id)); return p;
+  },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);
