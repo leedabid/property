@@ -1337,7 +1337,7 @@ const noDeals = '<div class="warn"><span>거래 전체 목록을 못 받았어�
 function vPeer(c, t) {
   const l = inArea(c.area).filter((x) => x !== c && !nsOf(x)).flatMap((x) => (TR.get(x.id) || []).filter((y) => Math.abs(y[0] - t[0]) <= 12).slice(0, 1)).map((y) => rep(y).won * PY / midM2(y)).sort((a, b) => a - b);
   if (l.length < 4) return '';
-  const mid = l[l.length >> 1], me = rep(t).won * PY / midM2(t), d = Math.round(100 * (me - mid) / mid);
+  const mid = med(l), me = rep(t).won * PY / midM2(t), d = Math.round(100 * (me - mid) / mid);
   return `<div class="box"><b>${esc(areaOf(c.area).n)}에서 ${Math.abs(d) < 3 ? '중간쯤인 가격이에요' : `중간보다 ${Math.abs(d)}% ${d > 0 ? '비싸요' : '싸요'}`}</b><span class="sub">비슷한 넓이의 다른 단지 ${l.length}곳과 전용 평당가로 견줬어요. 준공연도, 단지 크기, 위치 차이는 따지지 않았어요.</span></div>`;
 }
 /* 근처(직선 1.5km)에서 넓이(전용 3㎡ 안쪽)와 가격(20% 안쪽)이 비슷한 단지. 가까운 것부터 5곳. 구 경계 너머는 이미 받아 둔 구만 나온다 */
