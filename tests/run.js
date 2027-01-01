@@ -361,6 +361,17 @@ const T = {
     assert.equal(r.same, ''); assert.match(r.late, /^새 거래 2건, 최근 /); assert.equal(r.old, ''); assert.match(r.next, /^새 거래 전용 [\d.]+㎡ 12억/); assert.match(r.str, /^새 거래/); assert.equal(r.up, 'true'); assert.match(r.none, /^새 거래/); assert.ok(r.row); assert.equal(r.seen, '');
     await p.reload(); await ready(p); assert.ok(await p.evaluate((id) => Array.isArray(P.sd[id]) && P.sd[id].length > 4, r.id)); return p;
   },
+  async '보낸 링크를 누르면 같은 단지가 열리고, 닫으면 홈이다'(o) {
+    const p = await o({ state: base() }); await ready(p); const sent = (q, id) => q.evaluate(async (x) => { let got; Object.defineProperty(navigator, 'share', { value: async (v) => { got = v; }, configurable: true }); await ACT.share(x); return got.url; }, id);
+    const id = await p.evaluate(() => pool()[3].id), u = await sent(p, id); assert.match(u, /^http:\/\/localhost:\d+\/#a=[a-z]\d+\.w?\d+/);
+    /* 처음 쓰는 사람의 폰 */
+    const q = await o(); await q.goto('about:blank'); await q.goto(u); await q.waitForFunction((x) => S.over === 'detail' && S.det === x && TR.size, id); assert.equal(await q.evaluate(() => location.hash), ''); await q.goBack(); await q.waitForFunction(() => !S.over && S.view === 'home');
+    await q.reload(); await q.waitForFunction(() => IX); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => S.over), '');
+    /* 이미 열려 있는 앱에서 링크를 눌러도 열린다 */
+    await q.evaluate((h) => { location.hash = h; }, new URL(u).hash); await q.waitForFunction((x) => S.over === 'detail' && S.det === x, id); await q.goBack(); await q.waitForFunction(() => !S.over);
+    for (const bad of ['#a=s00.nope', '#a=s99.w1', '#a=s00.%E0%A4', '#a=', '#x']) { await q.goto('about:blank'); await q.goto(u.split('#')[0] + bad); await q.waitForFunction(() => IX); await q.waitForTimeout(400); assert.equal(await q.evaluate(() => S.over + S.view), 'home'); }
+    p.errors.push(...q.errors.filter((x) => !/sessionStorage/.test(x))); return p;      // 빈 쪽(about:blank)에서 나는 것은 앱의 오류가 아니다
+  },
   async '서비스 워커: 돌아오면 새 버전을 보던 자리에서 열고, 쓰던 중이면 단추로 알린다'(o) {
     const p = await o({ state: base() }); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await ready(p);
     const v = await p.evaluate(() => UP.v); assert.match(v, /^v\d+$/);

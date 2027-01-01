@@ -1461,7 +1461,7 @@ const ACT = {
   big: () => { P.big = !P.big; save(); setBig(); draw(); },
   addnear: (a) => { pickAdd(picks().length ? [a] : [S.area, a]); S.scope = 'all'; say(`${areaOf(a).n}을 관심지역에 담았어요`); $('#screen .body').scrollTop = 0; loadPool().then(() => { need(pool()); drawScreen(); }); },
   share: async (id) => {
-    const c = AP.get(id), p = priceT(id), t = `${c.n}\n${guName(c.gu)} ${areaOf(c.area).n} · ${basic(c)}${p ? '\n' + p : ''}\n${c.stN} 직선 ${m(c.st)}`, url = `https://map.kakao.com/link/map/${encodeURIComponent(c.n.replace(/[,/]/g, ' '))},${c.lat},${c.lng}`;
+    const c = AP.get(id), p = priceT(id), t = `${c.n}\n${guName(c.gu)} ${areaOf(c.area).n} · ${basic(c)}${p ? '\n' + p : ''}\n${c.stN} 직선 ${m(c.st)}`, url = `${location.origin}${location.pathname}#a=${IX.gu[c.gu].c}.${encodeURIComponent(c.id)}`;      // 받은 사람이 누르면 이 앱에서 같은 단지가 열린다(openLink)
     try { if (navigator.share) return await navigator.share({ title: c.n, text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); say('단지 정보를 복사했어요. 메시지에 붙여 넣으세요'); } catch (e) { if (e.name !== 'AbortError') say('이 브라우저에서는 보낼 수 없어요'); }
   },
   mon: (v) => { S.mon = S.mon === v ? '' : v; redrawTrade(); }, rng: (v) => { S.rng = +v; S.mon = ''; redrawTrade(); }, ty: (v) => { S.ty = v; S.mon = ''; S.dn = 10; drawOver(); }, av: (v) => { P.av = v; save(); drawOver(); }, au: (v) => { P.au = v; save(); drawOver(); }, dmore: () => { S.dn += 20; drawOver(); },
@@ -1608,8 +1608,19 @@ document.addEventListener('keydown', (e) => { const g = e.target.closest('svg [d
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; retryTr(); if (S.view === 'price') drawScreen(); });
 addEventListener('online', retryTr);
 /* 뒤로 가기: 겹친 화면부터 닫고, 그다음 홈으로 */
-history.replaceState({ b: 1 }, ''); history.pushState({ b: 2 }, '');
-addEventListener('popstate', () => { if (S.over) { history.pushState({ b: 2 }, ''); return S.over === 'detail' && S.hop.length ? hopBack() : closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'map' && bigMap()) ACT.wide(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });
+/* 받은 링크(#a=구.단지)로 열었으면 그 단지를 연다. 주소는 바로 지워 두어 새로 고치거나 뒤로 갈 때 다시 열리지 않는다 */
+const LINK = /^#a=([a-z]\d+)\.([\w%-]+)$/;
+let linked = (LINK.exec(location.hash) || []).slice(1);
+const cleanUrl = () => (location.hash ? location.pathname + location.search : undefined);
+async function openLink() {
+  const [g, d] = linked; linked = []; if (!g) return false;
+  const i = guOf(g); let id = ''; try { id = decodeURIComponent(d); } catch { /* 깨진 주소 */ }
+  try { if (i >= 0) await loadGu(i); } catch { say('단지 자료를 못 받았어요. 링크를 다시 눌러 주세요'); return true; }
+  if (i < 0 || !AP.has(id)) say('링크의 단지를 찾지 못했어요. 이름으로 찾아보세요'); else { openDet(id); loadTr(i); }
+  return true;
+}
+history.replaceState({ b: 1 }, '', cleanUrl()); history.pushState({ b: 2 }, '');
+addEventListener('popstate', () => { const k = LINK.exec(location.hash); if (k) { linked = k.slice(1); history.replaceState({ b: 2 }, '', cleanUrl()); if (IX) openLink(); return; } if (S.over) { history.pushState({ b: 2 }, ''); return S.over === 'detail' && S.hop.length ? hopBack() : closeOver(); } else if (S.pick) { history.pushState({ b: 2 }, ''); return endPick(false); } else if (S.view === 'home') return history.back(); history.pushState({ b: 2 }, ''); if (S.pin) condBack(); else if (S.view === 'map' && bigMap()) ACT.wide(); else if (S.view === 'ask') askBack(); else view(S.view === 'price' ? 'rank' : S.view === 'cmp' ? 'fav' : S.view === 'map' && S.from ? S.from : 'home'); });
 
 /* ---------- 새 버전 ----------
    폰에서는 앱을 다시 열어도 뒤에 남아 있던 옛 화면이 그대로 나올 때가 많다. 돌아올 때마다 서버의 app.js 가 바뀌었는지 보고,
@@ -1663,7 +1674,7 @@ async function boot() {
   if (S.view === 'map') view('map');
   else { if (!typing('#screen')) drawScreen(); if (S.over) drawOver(); if (S.view === 'fav') loadFavs(); fill(); if (S.view === 'home') loadFavs(); }   // 적고 있던 칸은 건드리지 않는다
   if (read(KK)) kakaoStart();
-  comeBack().catch(() => {});
+  if (linked.length) { SS.set('apt.back', null); openLink(); } else comeBack().catch(() => {});
 }
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
