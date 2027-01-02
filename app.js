@@ -278,6 +278,8 @@ const supMid = (u) => (u[0] + u[1]) / 2;
 const supT = (u) => (u[0] === u[1] ? `${u[0]}㎡` : `${u[0]}~${u[1]}㎡`), supP = (u) => (pyeong(u[0]) === pyeong(u[1]) ? pyeong(u[0]) : `${(u[0] / PY).toFixed(1)}~${pyeong(u[1])}`) + (u[2] ? ' · 일부 타입' : '');
 /* 실거래 탭에서 고른 단위(㎡ 또는 평)로 적은 넓이. u 는 [작은 것, 큰 것] */
 const arT = (u) => { const [a, b] = u.map((x) => (P.au === 'p' ? (x / PY).toFixed(1) : String(x))), k = P.au === 'p' ? '평' : '㎡'; return a === b ? a + k : `${a}~${b}${k}`; };
+/* 전용·공급, ㎡·평 바꾸기. 비교 화면과 실거래 탭이 같은 선택(P.av, P.au)을 쓴다 */
+const unitB = () => { const sg = (k, v, n) => `<button data-act="${k}" data-v="${v}" aria-pressed="${P[k] === v}">${n}</button>`; return `<div class="row between"><div class="seg two" role="group" aria-label="넓이 종류">${sg('av', '', '전용') + sg('av', 's', '공급')}</div><div class="seg two" role="group" aria-label="넓이 단위">${sg('au', '', '㎡') + sg('au', 'p', '평')}</div></div>`; };
 const exT = (t) => { const e = exact(t); return e ? arT(e) : P.au === 'p' ? `약 ${pyeong(t[0])}` : t[0] + '㎡대'; };
 /* 평수 조건에 쓰는 공급 평수. 찾은 값이 먼저고, 없으면 어림한다 */
 const pyT = (id, t) => { const u = supOf(id, t); return u ? Math.floor(supMid(u) / PY) : pyOf(t[0]); };
@@ -738,8 +740,9 @@ function drawScreen(quiet) {
   const was = S.view === 'tools' && e.dataset.v === 'tools' ? [...e.querySelectorAll('input[data-in]')].map((x) => [x.id, x.value]) : [];
   const h = { home: vHome, ask: vAsk, cond: vCond, rank: vRank, price: vPrice, fav: vFav, cmp: vCmp, news: vNews, tools: vTools }[S.view]();
   if (quiet === true && h === HT.s && e.dataset.v === S.view) return;
-  e.innerHTML = HT.s = h;
-  e.dataset.v = S.view; const n = e.querySelector('.body'); if (n) n.scrollTop = keep;
+  const side = e.querySelector('.scopes')?.scrollLeft || 0; e.innerHTML = HT.s = h;
+  const same = e.dataset.v === S.view; e.dataset.v = S.view; const n = e.querySelector('.body'); if (n) n.scrollTop = keep;
+  const sc = S.view === 'cmp' && e.querySelector('.scopes'); if (sc) { const a = sc.querySelector('[aria-pressed=true]'); if (same) sc.scrollLeft = side; const x = a.offsetLeft - sc.offsetLeft; if (x < sc.scrollLeft || x + a.offsetWidth > sc.scrollLeft + sc.clientWidth) sc.scrollLeft = x - (sc.clientWidth - a.offsetWidth) / 2; }      // 비교의 넓이 줄: 옆으로 민 자리를 지키고, 고른 넓이는 늘 보이게 한다
   for (const [i, v] of was) $('#' + i).value = v;
   if (was.length) loan();
   refocus(e, fk);
@@ -1199,30 +1202,38 @@ function sizes(l) {
   const o = []; for (const [z, n] of [...by].sort((a, b) => b[1] - a[1])) if (!o.some((x) => Math.abs(x.z - z) <= 3)) o.push({ z, n, k: l.filter((c) => near3(c.id, z)).length });
   const both = o.filter((x) => x.k > 1); return (both.length ? both : o).sort((a, b) => a.z - b.z);
 }
+/* 비교에 쓰는 공급면적: 같은 넓이에 직접 적은 평수가 있으면 그 값(네 번째가 1), 없으면 건축물대장 값 */
+const supC = (c, t) => { const x = info(c.id); return !t ? null : x.a && +x.m === t[0] ? [x.a * PY, x.a * PY, false, 1] : supOf(c.id, t); };
+/* 비교에서 고르는 넓이 단추. 묶음은 늘 전용면적이고, 공급을 고르면 그 묶음 단지들의 공급면적을 크게 적는다 */
+function sizeB(l, x, on) {
+  const us = P.av ? l.map((c) => supC(c, near3(c.id, x.z))).filter(Boolean).map(supMid) : [], f = (v) => (P.au ? (v / PY).toFixed(1) : String(Math.round(v))), k = P.au ? '평' : '㎡', e = `${f(x.z)}${k} 안팎`, a = us.length && f(Math.min(...us)), b = us.length && f(Math.max(...us)), n = x.k < l.length ? `${x.k}곳` : '';
+  return `<button class="opt${P.av ? ' ty' : ''}" data-act="cs" data-v="${x.z}" aria-pressed="${on}">${P.av ? `${us.length ? (a === b ? a : `${a}~${b}`) + k : '공급 확인 전'}<small>전용 ${e}${n && ' · ' + n}</small>` : e + (n && ` <small>${n}</small>`)}</button>`;
+}
 function vCmp() {
   const l = cmpL(), head = `<div class="head" style="padding-left:4px"><button class="icon" data-act="view" data-v="fav" aria-label="저장한 단지로">${ic(I.back, 22)}</button><h1 class="grow">비교</h1></div>`;
   if (l.length < 2) return head + '<div class="body"><h2>비교할 단지를 2곳 이상 체크해 주세요</h2><button class="btn pri" data-act="view" data-v="fav">저장한 단지로 가기</button></div>';
-  const zs = sizes(l), z = zs.find((x) => x.z === S.cs) || zs.slice().sort((a, b) => b.k - a.k || (P.fl.py ? inPy(pyOf(b.z)) - inPy(pyOf(a.z)) : 0) || b.n - a.n)[0], ts = l.map((c) => (z ? near3(c.id, z.z) : null)), rp = ts.map((t) => t && rep(t)), ds = l.map((c, i) => (ts[i] ? dealsOf(c, ts[i][0]) : [])), rs = l.map(evalC), us = l.map((c, i) => { const x = info(c.id); return !ts[i] ? null : x.a && +x.m === ts[i][0] ? [x.a * PY, x.a * PY, false, 1] : supOf(c.id, ts[i]); }), miss = '<span class="sub">없음</span>';
+  const zs = sizes(l), z = zs.find((x) => x.z === S.cs) || zs.slice().sort((a, b) => b.k - a.k || (P.fl.py ? inPy(pyOf(b.z)) - inPy(pyOf(a.z)) : 0) || b.n - a.n)[0], ts = l.map((c) => (z ? near3(c.id, z.z) : null)), rp = ts.map((t) => t && rep(t)), ds = l.map((c, i) => (ts[i] ? dealsOf(c, ts[i][0]) : [])), rs = l.map(evalC), us = l.map((c, i) => supC(c, ts[i])), miss = '<span class="sub">없음</span>';
   /* 칸: 큰 글씨 하나와 작은 설명. best 는 클수록 좋은 값이고, 모르면 null */
-  const cell = (b, s) => `<b>${String(b).replace(/^([\d.]+~)([\d.]+㎡)$/, '$1<wbr><span style="white-space:nowrap">$2</span>')}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
+  const cell = (b, s) => `<b>${String(b).replace(/^([\d.]+~)([\d.]+(?:㎡|평))$/, '$1<wbr><span style="white-space:nowrap">$2</span>')}</b>${s ? `<span class="sub">${s}</span>` : ''}`;
   const line = (n, get, best) => { const v = l.map((c, i) => get(c, i)), b = best ? l.map((c, i) => best(c, i) ?? null) : [], known = b.filter((x) => x !== null), mx = Math.max(...known), win = known.length > 1 && known.some((x) => x !== mx); return `<tr><th scope="row">${n}</th>${v.map((x, i) => `<td${win && b[i] === mx ? ' class="best"' : ''}>${x || miss}</td>`).join('')}</tr>`; };
   const table = (rows) => `<table class="cmp"><thead><tr><th scope="col"><span class="sub">비교</span></th>${l.map((c, i) => `<th scope="col"><button data-act="det" data-v="${esc(c.id)}">${no(i)}${esc(c.s)}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const needs = l.map((c, i) => (ts[i] ? fund(rp[i].won / 10000, midM2(ts[i]) > 85, ltvOf(c.gu)) : null)), perW = (i) => (ts[i] ? rp[i].won * PY / midM2(ts[i]) : 0), neg = (v) => (v ? -v : null);
-  const pick = zs.length ? `${oldT(l.map((c) => c.gu))}<div class="col" style="gap:6px"><span class="sub">같은 넓이끼리 비교해요 (전용면적)</span><div class="scopes">${zs.map((x) => `<button class="opt" data-act="cs" data-v="${x.z}" aria-pressed="${x === z}">${x.z}㎡ 안팎${x.k < l.length ? ` <small>${x.k}곳</small>` : ''}</button>`).join('')}</div>${ts.some((t) => !t) ? `<span class="sub">${l.filter((_, i) => !ts[i]).map((c) => esc(c.s)).join(', ')}에는 1년 안에 이 넓이의 거래가 없어요.</span>` : ''}</div>` : l.some((c) => trBusy.has(c.gu)) ? '<span class="sub">실거래가를 받고 있어요.</span>' : trLost(l.map((c) => c.gu)) ? lostT() : '<span class="sub">세 단지 모두 최근 1년 실거래가를 찾지 못했어요.</span>'.replace('세 단지', '고른 단지');
+  const pick = zs.length ? `${oldT(l.map((c) => c.gu))}<div class="col" style="gap:6px">${unitB()}<span class="sub">${P.av ? '전용면적이 비슷한 집끼리 비교해요' : '같은 넓이끼리 비교해요 (전용면적)'}</span><div class="scopes" role="group" aria-label="넓이 고르기">${zs.map((x) => sizeB(l, x, x === z)).join('')}</div>${ts.some((t) => !t) ? `<span class="sub">${l.filter((_, i) => !ts[i]).map((c) => esc(c.s)).join(', ')}에는 1년 안에 이 넓이의 거래가 없어요.</span>` : ''}</div>` : l.some((c) => trBusy.has(c.gu)) ? '<span class="sub">실거래가를 받고 있어요.</span>' : trLost(l.map((c) => c.gu)) ? lostT() : '<span class="sub">세 단지 모두 최근 1년 실거래가를 찾지 못했어요.</span>'.replace('세 단지', '고른 단지');
   const leg = '<span class="sub">파란 칸이 더 유리한 값이에요.</span>'; let h = '';
   if (S.ct === 0) {
     /* 한 줄 결론: 값을 둘 이상 알고, 가장 좋은 곳이 하나일 때만 적는다 */
     const win = (t, val, show) => { const v = l.map((c, i) => val(c, i) || 0), k = v.filter(Boolean); if (k.length < 2) return ''; const mn = Math.min(...k); if (k.filter((x) => x === mn).length > 1) return ''; const i = v.indexOf(mn); return `<div class="wn"><span class="sub">${t}</span><b>${no(i)}${esc(l[i].s)}</b><span>${show(l[i], i)}</span></div>`; };
-    const sum = win('가격 낮음', (c, i) => rp[i] && rp[i].won, (c, i) => eok(rp[i].won)) + win('전용 평당 낮음', (c, i) => perW(i), (c, i) => Math.round(perW(i)).toLocaleString() + '만') + win('역 가까움', (c) => c.st, (c) => m(c.st)) + win('새 아파트', (c) => (yrOf(c) ? 3000 - yrOf(c) : 0), (c) => yrOf(c) + '년') + win('큰 단지', (c) => (hhOf(c) ? 1e6 - hhOf(c) : 0), (c) => hhOf(c).toLocaleString() + '세대');
+    const sum = win('가격 낮음', (c, i) => rp[i] && rp[i].won, (c, i) => eok(rp[i].won)) + (P.av && ts.every((t, i) => !t || us[i]) ? win('공급 평당 낮음', (c, i) => us[i] && rp[i].won / supMid(us[i]), (c, i) => supPer(rp[i].won, us[i])) : win('전용 평당 낮음', (c, i) => perW(i), (c, i) => Math.round(perW(i)).toLocaleString() + '만')) + win('역 가까움', (c) => c.st, (c) => m(c.st)) + win('새 아파트', (c) => (yrOf(c) ? 3000 - yrOf(c) : 0), (c) => yrOf(c) + '년') + win('큰 단지', (c) => (hhOf(c) ? 1e6 - hhOf(c) : 0), (c) => hhOf(c).toLocaleString() + '세대');
+    const two = (a, b) => (P.av ? [b, a] : [a, b]), un = (m2, py) => (P.au && py ? cell(py, m2) : cell(m2, py));      // 고른 종류를 먼저, 고른 단위를 크게
     h = `${sum ? `<div class="box" style="gap:0;padding:6px 14px"><h2 style="padding:6px 0">한눈에</h2>${sum}</div>` : ''}${table([
-      line('전용면적', (c, i) => ts[i] && cell(m2T(ts[i]), m2P(ts[i]))),
-line('공급면적', (c, i) => (us[i] ? cell(us[i][3] ? us[i][0].toFixed(1) + '㎡' : supT(us[i]), supP(us[i]) + (us[i][3] ? ' · 직접 입력' : '')) : ts[i] && '<span class="sub">확인 전</span>')),
+      ...two(line('전용면적', (c, i) => ts[i] && un(m2T(ts[i]), m2P(ts[i]) || (P.au ? exT(ts[i]) : ''))),
+        line('공급면적', (c, i) => { const u = us[i]; if (!u) return ts[i] && '<span class="sub">확인 전</span>'; const a = u[3] ? u[0].toFixed(1) + '㎡' : supT(u), b = supP(u.slice(0, 2)), n = u[3] ? ' · 직접 입력' : u[2] ? ' · 일부 타입' : ''; return P.au ? cell(b, a + n) : cell(a, b + n); })),
       line('최근 계약', (c, i) => ts[i] && cell(eok(ts[i][2][1]), `${dayT(ts[i][2][0])}<br>${ts[i][2][2]}층${ts[i][2][3] ? ' 직거래' : ''}`)),
       line('대표 가격', (c, i) => ts[i] && cell(eok(rp[i].won), rp[i].k > 1 ? `최근 ${rp[i].k}건 가운데값` : '1건'), (c, i) => rp[i] && -rp[i].won),
       line('필요한 내 돈', (c, i) => { const n = needs[i]; return n && cell(eok(n.cash), `대출 ${eok(n.loan)}<br>매달 ${payB(n)}만${n.gap === null ? '' : `<br><span class="${n.gap < 0 ? 'lack' : 'left'}">${cashT(n.gap)}</span>`}`); }, (c, i) => needs[i] && -needs[i].cash).replace('<tr', '<tr data-fd'),
       needs.some(Boolean) ? `<tr><th scope="row">대출 이자</th><td colspan="${l.length}"><label class="row">${irB()}<span class="sub">눌러서 바꿔요 · ${P.ly}년 동안 갚기</span></label></td></tr><tr><th scope="row">내 자금</th><td colspan="${l.length}"><button class="btn sm" style="margin:0" data-act="ct" data-v="4">${P.my === null ? '내 돈 적고 대출 바꿔 보기' : `내 돈 ${P.my}억 · 대출 바꿔 보기`}</button></td></tr>` : '',
-      line('전용 평당', (c, i) => ts[i] && cell(perT(rp[i].won, ts[i])), (c, i) => neg(perW(i))),
-      line('공급 평당', (c, i) => (us[i] ? cell(supPer(rp[i].won, us[i])) : ts[i] && '<span class="sub">확인 전</span>'), (c, i) => (us[i] ? -rp[i].won / supMid(us[i]) : null)),
+      ...two(line('전용 평당', (c, i) => ts[i] && cell(perT(rp[i].won, ts[i])), (c, i) => neg(perW(i))),
+        line('공급 평당', (c, i) => (us[i] ? cell(supPer(rp[i].won, us[i])) : ts[i] && '<span class="sub">확인 전</span>'), (c, i) => (us[i] ? -rp[i].won / supMid(us[i]) : null))),
       line('세대수', (c) => hhOf(c) && cell(hhOf(c).toLocaleString()), (c) => hhOf(c) || null),
       line('준공', (c) => yrOf(c) && cell(yrOf(c) + '년'), (c) => yrOf(c) || null),
       line('가까운 역', (c) => cell(m(c.st), esc(c.stN)), (c) => -c.st),
@@ -1238,7 +1249,7 @@ line('공급면적', (c, i) => (us[i] ? cell(us[i][3] ? us[i][0].toFixed(1) + '�
     const same = (c, i) => { const g = gap(c); return g && ts[i] === g.t ? g : null; };
     h = table([
       line('매물 가격', (c) => (info(c.id).p ? cell(esc(info(c.id).p) + '억', `${esc(info(c.id).d)} 확인`) : '<span class="sub">안 적음</span>'), (c, i) => (same(c, i) ? -parseFloat(info(c.id).p) : null)),
-      line('넓이·층', (c) => { const x = info(c.id), t = x.m && typeOf(c.id, x.m); return t || x.f ? cell(t ? m2T(t) : '', x.f ? esc(x.f) + '층' : '') : ''; }),
+      line('넓이·층', (c) => { const x = info(c.id), t = x.m && typeOf(c.id, x.m); const u = P.av && supC(c, t); return t || x.f ? cell(!t ? '' : !u ? exT(t) : u[3] && !P.au ? u[0].toFixed(1) + '㎡' : arT(u.slice(0, 2)), [t && (u ? '공급' : '전용'), x.f && esc(x.f) + '층'].filter(Boolean).join(' · ')) : ''; }),
       line('최근 실거래', (c, i) => ts[i] && cell(eok(ts[i][2][1]), dayT(ts[i][2][0]))),
       line('실거래와 차이', (c, i) => { const g = same(c, i); return g ? cell(`${g.d > 0 ? '+' : g.d < 0 ? '-' : ''}${eok(Math.abs(g.d))}`, `${g.d > 0 ? '+' : ''}${g.pct}%`) : info(c.id).p ? `<span class="sub">${info(c.id).m ? '넓이가 달라 견주지 않아요' : '넓이를 골라 주세요'}</span>` : ''; }, (c, i) => { const g = same(c, i); return g && -g.pct; }),
       line('매물 보기', (c) => `<button class="btn sm" data-act="naver" data-v="${esc(c.id)}">네이버</button><button class="btn sm" data-act="det" data-v="${esc(c.id)}" data-k="2">적기</button>`)]) + leg + '<span class="sub">매물은 공식으로 받아 올 수 있는 자료가 없어요. 네이버에서 보고 적으면 실거래와 바로 견줘 드려요.</span>';
@@ -1418,9 +1429,9 @@ function vTrade(c) {
   const tr = TR.get(c.id);
   if (!tr) return trLost([c.gu]) ? lostT() : trBusy.has(c.gu) ? '<span class="sub">실거래가를 받고 있어요.</span>' : '<span class="sub">최근 1년 실거래가를 찾지 못했어요. 거래가 없었거나 단지를 연결하지 못한 경우예요.</span>';
   const t = typeOf(c.id, S.ty) || (deal(c) || {}).t || tr[0], r = rep(t), su = supOf(c.id, t), lv = ltvOf(c.gu), nc = fund(r.won / 10000, midM2(t) > 85, lv), a = t[2], l = dealsOf(c, t[0]), list = l || t.slice(2), h = l && half(l), top = l && l.filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null), dn = top ? Math.round(1000 * (top[1] - r.won) / top[1]) / 10 : 0;
-  const sg = (k, v, n) => `<button data-act="${k}" data-v="${v}" aria-pressed="${P[k] === v}">${n}</button>`, f2 = (n, m, p) => `<div class="fact"><span class="sub">${n}</span><span>${m ? `<b>${P.au ? p : m}</b><br><span class="sub">${P.au ? m : p}</span>` : '<span class="sub">확인 전</span>'}</span></div>`, fe = f2('전용면적', m2T(t), m2P(t) || '약 ' + pyeong(t[0])), fs = f2('공급면적', su && supT(su), su && supP(su));
+  const f2 = (n, m, p) => `<div class="fact"><span class="sub">${n}</span><span>${m ? `<b>${P.au ? p : m}</b><br><span class="sub">${P.au ? m : p}</span>` : '<span class="sub">확인 전</span>'}</span></div>`, fe = f2('전용면적', m2T(t), m2P(t) || '약 ' + pyeong(t[0])), fs = f2('공급면적', su && supT(su), su && supP(su));
   const one = (x) => { const u = P.av && (SU.get(c.id) || {})[x[4]]; return u ? arT(u) : P.av ? '<span class="sub">확인 전</span>' : x[4] ? arT([x[4], x[4]]) : exT(t); };
-  return `${oldT([c.gu])}<div class="row between"><div class="seg two" role="group" aria-label="넓이 종류">${sg('av', '', '전용') + sg('av', 's', '공급')}</div><div class="seg two" role="group" aria-label="넓이 단위">${sg('au', '', '㎡') + sg('au', 'p', '평')}</div></div>
+  return `${oldT([c.gu])}${unitB()}
 ${TX && TX.mix && TX.mix.includes(c.id) ? '<div class="box blue"><span>실거래가 이 단지 번호로 따로 신고되지 않아, 이름이 같은 옆 단지의 거래가 섞여 있을 수 있어요.</span></div>' : ''}
 ${P.av && !tr.some((x) => supOf(c.id, x)) ? '<span class="sub">이 단지는 공급면적을 아직 찾지 못해 전용면적으로 보여 드려요.</span>' : ''}
 <div class="scopes tys" role="group" aria-label="넓이 고르기">${tr.slice().sort((x, y) => x[0] - y[0]).map((x) => { const u = supOf(c.id, x), e = '전용 ' + exT(x); return `<button class="opt ty" data-act="ty" data-v="${x[0]}" aria-pressed="${x === t}">${P.av ? (u ? arT(u.slice(0, 2)) : e) : exT(x)}<small>${P.av && u ? e : u ? '공급 ' + arT(u.slice(0, 2)) : '공급 확인 전'}</small></button>`; }).join('')}</div>
@@ -1527,7 +1538,7 @@ const ACT = {
     const c = AP.get(id), p = priceT(id), t = `${c.n}\n${guName(c.gu)} ${areaOf(c.area).n} · ${basic(c)}${p ? '\n' + p : ''}\n${c.stN} 직선 ${m(c.st)}`, url = `${location.origin}${location.pathname}#a=${IX.gu[c.gu].c}.${encodeURIComponent(c.id)}`;      // 받은 사람이 누르면 이 앱에서 같은 단지가 열린다(openLink)
     try { if (navigator.share) return await navigator.share({ title: c.n, text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); say('단지 정보를 복사했어요. 메시지에 붙여 넣으세요'); } catch (e) { if (e.name !== 'AbortError') say('이 브라우저에서는 보낼 수 없어요'); }
   },
-  mon: (v) => { S.mon = S.mon === v ? '' : v; redrawTrade(); }, rng: (v) => { S.rng = +v; S.mon = ''; redrawTrade(); }, ty: (v) => { S.ty = v; S.mon = ''; S.dn = 10; drawOver(); }, av: (v) => { P.av = v; save(); drawOver(); }, au: (v) => { P.au = v; save(); drawOver(); }, dmore: () => { S.dn += 20; drawOver(); },
+  mon: (v) => { S.mon = S.mon === v ? '' : v; redrawTrade(); }, rng: (v) => { S.rng = +v; S.mon = ''; redrawTrade(); }, ty: (v) => { S.ty = v; S.mon = ''; S.dn = 10; drawOver(); }, av: (v) => { P.av = v; save(); redrawTrade(); }, au: (v) => { P.au = v; save(); redrawTrade(); }, dmore: () => { S.dn += 20; drawOver(); },
   cs: (v) => { S.cs = +v; S.mon = ''; drawScreen(); }, ct: (v) => { S.ct = +v; S.mon = ''; drawScreen(); $('#screen .body').scrollTop = 0; }, redeal: () => { for (const [i, v] of DX) if (v === false) loadDeals(i); redrawTrade(); },
   relax: (k) => { if (FL[k]) P.fl[k] = 0; else P.lv[k] = 2; S.top = null; save(); drawScreen(); say(FL[k] ? `${FL[k].t} 조건을 껐어요` : `${D[k].t}: 필수를 중요로 낮췄어요`); },
   reset: () => { P.lv = {}; for (const k in FL) P.fl[k] = 0; S.top = null; save(); drawScreen(); say('조건을 모두 껐어요'); },
