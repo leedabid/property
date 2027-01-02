@@ -65,15 +65,17 @@ const SEOUL = [['', '', '강북', '도봉', '노원', '', ''], ['', '은평', '�
 /* ---------- 저장 ---------- */
 const MAXA = 40;                     // 관심지역은 40개 동까지. 시설 개수를 단지마다 받아 와서 너무 많으면 오래 걸린다
 const SK = 'apt.v2', KK = 'apt.kakaoKey';
-const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, no: {}, recent: [], vs: [], last: null, bk: 0, big: false, sd: {}, fst: false, ir: 4.5, ly: 30, lm: 'max', my: null, la: null, mp: null, seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // fst: 처음 집을 사는지(생애최초), ir: 대출 이자(연 %), ly: 갚는 기간(년), lm: 대출을 얼마나 받을지(LM), my: 집 사는 데 쓸 내 돈(억), la: 직접 정한 대출금(억), mp: 매달 갚을 수 있는 돈(만원), 안 적었으면 null, av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
+const P = { lv: {}, lim: {}, rad: {}, fl: { price: 0, py: 0, hh: 0, yr: 0 }, work: null, rework: false, areas: [], fav: {}, cmp: {}, info: {}, no: {}, recent: [], vs: [], last: null, bk: 0, big: false, sd: {}, fst: false, ir: 4.5, ly: 30, lm: 'max', my: null, la: null, mp: null, inc: null, dbt: null, rk: 'v', seenFirst: false, seenKey: false, sort: '', av: '', au: '' };   // fst: 처음 집을 사는지(생애최초), ir: 대출 이자(연 %), ly: 갚는 기간(년), lm: 대출을 얼마나 받을지(LM), my: 집 사는 데 쓸 내 돈(억), la: 직접 정한 대출금(억), mp: 매달 갚을 수 있는 돈(만원), inc: 1년 소득(만원), dbt: 다른 빚으로 1년에 갚는 돈(만원), 안 적었으면 null, rk: 금리 종류(RK), av: 넓이를 공급면적(s)으로 보기, au: 평(p)으로 보기
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const irOk = (v) => typeof v === 'number' && v >= 0 && v <= 20;      // 대출 이자로 받아들이는 값(NaN 은 걸러진다)
-const FR = { my: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], la: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], mp: [0, 99999, '만 원 단위로 적어 주세요. 200만 원은 200이에요'], ly: [1, 50, '갚는 기간은 1년부터 50년 사이로 적어 주세요'] };      // 자금 칸: [가장 작은 값, 가장 큰 값, 벗어났을 때 안내]
+const FR = { my: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], la: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], mp: [0, 99999, '만 원 단위로 적어 주세요. 200만 원은 200이에요'], ly: [1, 50, '갚는 기간은 1년부터 50년 사이로 적어 주세요'], inc: [0, 1e6, '만 원 단위로 적어 주세요. 5천만 원은 5000이에요'], dbt: [0, 1e6, '만 원 단위로 적어 주세요. 100만 원은 100이에요'] };      // 자금 칸: [가장 작은 값, 가장 큰 값, 벗어났을 때 안내]
 const frOk = (k, v) => typeof v === 'number' && v >= FR[k][0] && v <= FR[k][1];
-const BK = { c: 'my', m: 'mp', r: 'ir', y: 'ly' };      // 내 예산 계산의 칸 -> 저장하는 값
+const BK = { c: 'my', m: 'mp', r: 'ir', y: 'ly', i: 'inc' };      // 내 예산 계산의 칸 -> 저장하는 값
+/* 금리 종류마다 스트레스 금리를 얼마나 얹는지(%). 줄은 5년이 갚는 기간에서 차지하는 비율 30% 미만, 50% 미만, 70% 미만. 그보다 길면 얹지 않는다 */
+const RK = { v: ['변동', [100, 100, 100]], h: ['5년 고정 뒤 변동', [80, 60, 40]], c: ['5년마다 바뀜', [40, 30, 20]] };
 const LM = { max: '한도까지 최대로', fit: '모자란 만큼만', own: '대출금 직접 정하기', pay: '매달 낼 돈에 맞추기' };
 const pyAdopt = (v) => (Array.isArray(v) ? pyNorm(v.filter((x) => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === 'number' && y >= 0)).map((x) => [x[0], Math.min(INF, x[1])])) : num(v) ? pyNorm([pyBand(v === 10 ? 0 : v)]) : 0);   // 숫자 하나는 첫 버전의 저장값
 const MAXV = 10;                     // 최근 본 단지(P.vs) 수. 한 줄은 [단지 id, 이름, 구 코드]
@@ -103,7 +105,7 @@ function adopt(o) {
   if (Array.isArray(o.vs)) P.vs = o.vs.filter((x) => Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === 'string' && y && y.length < 60)).slice(0, MAXV);
   if (obj(o.last) && num(o.last.lat) && num(o.last.lng)) P.last = { lat: o.last.lat, lng: o.last.lng, z: Math.max(1, Math.min(12, num(o.last.z) || 4)), area: String(o.last.area || '') };
   if (obj(o.sd)) { P.sd = {}; for (const id in o.sd) { const v = o.sd[id]; if (Array.isArray(v)) P.sd[id] = v.filter((x) => typeof x === 'string' && /^\d+\|\d{6}\|\d+\|-?\d+$/.test(x)).slice(0, 300); else if (/^\d{6}$/.test(v)) P.sd[id] = String(v); } }
-  P.bk = num(o.bk); P.big = !!o.big; P.fst = !!o.fst; P.ir = irOk(o.ir) ? o.ir : 4.5; P.ly = frOk('ly', o.ly) ? o.ly : 30; P.lm = typeof o.lm === 'string' && Object.hasOwn(LM, o.lm) ? o.lm : 'max'; for (const k of ['my', 'la', 'mp']) P[k] = frOk(k, o[k]) ? o[k] : null; P.seenFirst = !!o.seenFirst; P.seenKey = !!o.seenKey; P.sort = String(o.sort || ''); P.av = o.av === 's' ? 's' : ''; P.au = o.au === 'p' ? 'p' : '';
+  P.bk = num(o.bk); P.big = !!o.big; P.fst = !!o.fst; P.ir = irOk(o.ir) ? o.ir : 4.5; P.ly = frOk('ly', o.ly) ? o.ly : 30; P.lm = typeof o.lm === 'string' && Object.hasOwn(LM, o.lm) ? o.lm : 'max'; for (const k of ['my', 'la', 'mp', 'inc', 'dbt']) P[k] = frOk(k, o[k]) ? o[k] : null; P.rk = typeof o.rk === 'string' && Object.hasOwn(RK, o.rk) ? o.rk : 'v'; P.seenFirst = !!o.seenFirst; P.seenKey = !!o.seenKey; P.sort = String(o.sort || ''); P.av = o.av === 's' ? 's' : ''; P.au = o.au === 'p' ? 'p' : '';
   return true;
 }
 try { if (adopt(JSON.parse(read(SK) || 'null')) && P.rework) write(SK, JSON.stringify(P)); } catch { /* 깨진 저장값은 건너뛴다 */ }
@@ -874,6 +876,16 @@ const payF = () => { const i = P.ir / 1200, n = Math.round(P.ly * 12); return i 
 const payOf = (loan) => Math.round(loan * payF());
 const payB = (n) => `<span data-loan="${n.loan}">${n.pay.toLocaleString()}</span>`;
 const irI = () => `<input inputmode="decimal" data-in="ir" value="${P.ir}" aria-label="대출 이자 (연 %)" autocomplete="off" enterkeyhint="done">`, irB = () => `<span class="ir">연 ${irI()} %</span>`;
+/* 소득으로 본 대출 한도(만원). 은행은 1년에 갚는 돈이 소득의 40%(DSR)를 넘지 않게 빌려 주고, 수도권 집 담보대출은 이자에 3%p(스트레스 금리)를 얹어 30년까지로 따진다.
+   금융위 2025-06-27(no010101/84824, 30년), 2025-10-15(85432, 3%p), 2025-05-20(84617, 금리 종류별 비율). 2027년 상반기도 같은 것을 2027-01-02에 보도로 확인. 바뀌면 여기와 RK 만 고친다.
+   빚이 모두 1억 이하면 DSR 을 따지지 않으므로, 다른 빚이 없으면 1억까지는 막지 않는다 */
+const DSR = { pct: 40, st: 3, free: 10000, max: 30 };
+const dsrY = () => Math.min(P.ly, DSR.max), dsrS = () => { const f = 5 / dsrY(); return P.rk === 'v' ? DSR.st : f >= .7 ? 0 : DSR.st * RK[P.rk][1][f < .3 ? 0 : f < .5 ? 1 : 2] / 100; };
+function dsrCap() {
+  if (P.inc === null) return Infinity;
+  const i = (P.ir + dsrS()) / 1200, n = Math.round(dsrY() * 12), mon = Math.max(0, P.inc * DSR.pct / 100 - (P.dbt || 0)) / 12;
+  return Math.max(P.dbt ? 0 : DSR.free, down100(mon * (i ? (1 - (1 + i) ** -n) / i : n)));
+}
 const down100 = (w) => Math.floor(w / 100 + 1e-6) * 100;      // 100만 원 아래는 버린다
 function needCash(p, big, l) {
   const loan = down100(Math.min(LOAN.cap(p), p * l / 100) * 10000);
@@ -883,20 +895,28 @@ function needCash(p, big, l) {
    방식에 필요한 칸이 비어 있으면 한도까지 빌리는 것으로 계산하고 화면에 알린다(fundN) */
 const LN = { fit: 'my', own: 'la', pay: 'mp' }, lmOf = () => (LN[P.lm] && P[LN[P.lm]] === null ? 'max' : P.lm);
 function fund(p, big, l) {
-  const c = buyCost(p, big), top = needCash(p, big, l).loan, total = Math.round(p * 10000) + c.sum, my = P.my === null ? null : Math.round(P.my * 10000), lm = lmOf();
+  const c = buyCost(p, big), top = Math.min(needCash(p, big, l).loan, dsrCap()), total = Math.round(p * 10000) + c.sum, my = P.my === null ? null : Math.round(P.my * 10000), lm = lmOf();
   const want = lm === 'fit' ? Math.max(0, total - my) : lm === 'own' ? Math.min(total, Math.round(P.la * 10000)) : lm === 'pay' ? Math.min(total, down100(P.mp / payF())) : top, loan = Math.min(want, top), cash = total - loan;
   return { ...c, top, total, loan, cash, cut: want > top, gap: my === null ? null : my - cash, pay: payOf(loan), int: Math.max(0, Math.round(loan * (payF() * Math.round(P.ly * 12) - 1))) };
 }
 const cashT = (g) => (g < 0 ? `${manS(-g)} 부족` : g ? `${manS(g)} 남음` : '딱 맞음');
-const fundN = () => (lmOf() === P.lm ? '' : `<span class="sub">${{ my: '내 돈', la: '대출금', mp: '매달 낼 수 있는 돈' }[LN[P.lm]]}을 적으면 바로 계산해요. 지금은 한도까지 빌리는 것으로 보여 드려요.</span>`);
+const fundN = () => dsrT() + (P.ly > DSR.max ? `<span class="sub">은행의 수도권 집 담보대출은 ${DSR.max}년까지만 돼요.</span>` : '') + (lmOf() === P.lm ? '' : `<span class="sub">${{ my: '내 돈', la: '대출금', mp: '매달 낼 수 있는 돈' }[LN[P.lm]]}을 적으면 바로 계산해요. 지금은 한도까지 빌리는 것으로 보여 드려요.</span>`);
+const dsrT = () => (P.inc === null ? '' : `<span>소득으로는 <b>대출 ${manT(dsrCap())}</b>까지예요. <span class="sub">1년에 갚는 돈이 소득의 ${DSR.pct}%를 넘지 않게, 이자에 ${+dsrS().toFixed(2)}%p를 얹어 은행처럼 계산했어요.</span></span>`);
+/* 소득 칸은 눌러야 펼쳐진다. 한 번 적으면 펼친 채로 둔다 */
+const incB = (f) => (!S.fi && P.inc === null ? '<button class="btn sm" style="margin:0" data-act="fi">내 소득으로 대출이 나올지도 따져 보기</button>' : `<div class="g2">${f('inc', '1년 소득 (만 원, 세금 떼기 전)', '예: 6000')}${f('dbt', '다른 빚으로 1년에 갚는 돈 (만 원)', '없으면 비워 두기')}</div><div class="col" style="gap:6px"><span class="sub">대출 금리 종류 (모르면 변동. 한도가 가장 적게 나와요)</span><div class="chips" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="대출 금리 종류">${Object.keys(RK).map((k) => `<button class="opt" data-act="rk" data-v="${k}" aria-pressed="${P.rk === k}">${RK[k][0]}</button>`).join('')}</div></div>`);
 /* 자금 칸. 비교 화면과 실거래 탭이 함께 쓴다. 적는 동안에는 칸을 그대로 두고 data-fd 를 붙인 곳만 새로 그린다(drawFund) */
 function fundB(t) {
   const f = (k, n, ph) => `<label class="fld">${n}<input inputmode="decimal" data-in="${k}" value="${P[k] ?? ''}" placeholder="${ph}" autocomplete="off" enterkeyhint="done"></label>`;
-  return `<div class="box">${f('my', '집 사는 데 쓸 내 돈 (억)', '예: 5')}<div class="col" style="gap:6px"><span class="sub">대출은 얼마나 받을까요?</span><div class="g2" role="group" aria-label="대출 방식">${Object.keys(LM).map((k) => `<button class="opt" data-act="lm" data-v="${k}" aria-pressed="${P.lm === k}">${LM[k]}</button>`).join('')}</div></div>${P.lm === 'own' ? f('la', '대출금 (억)', '예: 2. 대출 없이는 0') : P.lm === 'pay' ? f('mp', '매달 낼 수 있는 돈 (만 원)', '예: 200') : ''}<div class="g2"><label class="fld">대출 이자 (연 %)${irI()}</label>${f('ly', '갚는 기간 (년)', '예: 30')}</div>${t ? fstB() : ''}<div data-fd>${fundN()}</div><span class="sub">적은 값은 이 폰에만 저장돼요. 백업 파일을 만들면 함께 들어가요.</span></div>`;
+  return `<div class="box">${f('my', '집 사는 데 쓸 내 돈 (억)', '예: 5')}<div class="col" style="gap:6px"><span class="sub">대출은 얼마나 받을까요?</span><div class="g2" role="group" aria-label="대출 방식">${Object.keys(LM).map((k) => `<button class="opt" data-act="lm" data-v="${k}" aria-pressed="${P.lm === k}">${LM[k]}</button>`).join('')}</div></div>${P.lm === 'own' ? f('la', '대출금 (억)', '예: 2. 대출 없이는 0') : P.lm === 'pay' ? f('mp', '매달 낼 수 있는 돈 (만 원)', '예: 200') : ''}<div class="g2"><label class="fld">대출 이자 (연 %)${irI()}</label>${f('ly', '갚는 기간 (년)', '예: 30')}</div>${t ? fstB() : ''}${incB(f)}<div class="col" style="gap:6px" data-fd>${fundN()}</div><span class="sub">적은 값은 이 폰에만 저장돼요. 백업 파일을 만들면 함께 들어가요.</span></div>`;
 }
+/* 칸을 떠날 때: 벗어난 값(ok 가 거짓)이면 적기 전 값으로 되돌린다 */
+function endFund(k, ok) { if (!ok && k in WAS) { P[k] = WAS[k].v; save(); if (S.over !== 'bud') drawFund(); } delete WAS[k]; }
 /* 적은 값을 기억한다. 비우면 안 적은 것으로 보고, 이자와 기간은 비우거나 벗어난 값이면 전에 적은 값을 그대로 쓴다 */
+const WAS = {};
 function setFund(k, t) {
-  const s = dec(t), v = parseFloat(s), ok = k === 'ir' ? irOk(v) : frOk(k, v);
+  const s = dec(t), w = WAS[k];
+  WAS[k] = { s, v: w && Math.abs(s.length - w.s.length) === 1 && (s.startsWith(w.s) || w.s.startsWith(s)) ? w.v : P[k] };      // 5000을 한 자씩 적으면 500이 먼저 저장된다. 이어서 적거나 지우는 동안에는 처음 값을 기억해 둔다
+  const v = parseFloat(s), ok = k === 'ir' ? irOk(v) : frOk(k, v);
   if (ok) P[k] = v; else if (!s && k !== 'ir' && k !== 'ly') P[k] = null; else return;
   save(); if (S.over !== 'bud') drawFund();
 }
@@ -911,11 +931,11 @@ S.bud = { c: '', m: '', r: '4.5', y: '30', l: 40 };
 function budget({ c, m: pay, r, y, l }) {
   const cash = parseFloat(c) || 0, mon = parseFloat(pay) || 0, i = parseFloat(r) / 1200, n = Math.round(parseFloat(y) * 12);
   if (!(cash > 0) || !(i >= 0) || !(n > 0)) return null;
-  const can = (mon / 10000) * (i ? (1 - (1 + i) ** -n) / i : n), lim = (p) => Math.min(can, LOAN.cap(p), p * l / 100);
+  const pays = (mon / 10000) * (i ? (1 - (1 + i) ** -n) / i : n), inc = dsrCap() / 10000, can = Math.min(pays, inc), lim = (p) => Math.min(can, LOAN.cap(p), p * l / 100);
   let p = 0; for (let x = 1; x <= 5000; x++) { if (x / 10 + buyCost(x / 10).sum / 10000 - lim(x / 10) > cash + 1e-9) break; p = x / 10; }      // 필요한 내 돈은 집값이 오를수록 늘기만 하므로 처음 넘는 곳에서 멈춘다
   if (!p) return null;
   const cost = buyCost(p), loan = Math.max(0, p + cost.sum / 10000 - cash), next = p + .1;
-  return { p, cost, loan, pay: loan * 10000 * (i ? i / (1 - (1 + i) ** -n) : 1 / n), why: can <= Math.min(LOAN.cap(next), next * l / 100) ? '매달 갚을 돈' : LOAN.cap(next) <= next * l / 100 ? '집값별 대출 한도' : '집값의 ' + l + '% 한도' };
+  return { p, cost, loan, pay: loan * 10000 * (i ? i / (1 - (1 + i) ** -n) : 1 / n), why: can <= Math.min(LOAN.cap(next), next * l / 100) ? (inc < pays ? '소득으로 본 대출 한도' : '매달 갚을 돈') : LOAN.cap(next) <= next * l / 100 ? '집값별 대출 한도' : '집값의 ' + l + '% 한도' };
 }
 function budT() {
   const b = budget(budIn()); if (!b) return '<span class="sub">가진 돈과 매달 갚을 수 있는 돈을 적으면 계산해요.</span>';
@@ -923,7 +943,7 @@ function budT() {
 }
 function oBud() {
   const b = S.bud, f = (k, t, ph) => `<label class="fld">${t}<input inputmode="decimal" data-in="bud" data-k="${k}" value="${esc(b[k])}" placeholder="${ph}"></label>`;
-  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="내 예산 계산"><div class="row" style="padding:12px 6px 8px 16px"><h2 class="grow" style="font-size:19px">내 예산 계산</h2>${closeB}</div><div class="body" style="padding-top:4px"><div class="g2">${f('c', '집 사는 데 쓸 내 돈 (억)', '예: 4')}${f('m', '매달 갚을 수 있는 돈 (만 원)', '예: 200')}${f('r', '대출 이자 (연 %)', '예: 4.5')}${f('y', '갚는 기간 (년)', '예: 30')}</div>
+  return `<div class="dim"><button class="gap" data-act="close" aria-label="닫기"></button><div class="sheet" role="dialog" aria-label="내 예산 계산"><div class="row" style="padding:12px 6px 8px 16px"><h2 class="grow" style="font-size:19px">내 예산 계산</h2>${closeB}</div><div class="body" style="padding-top:4px"><div class="g2">${f('c', '집 사는 데 쓸 내 돈 (억)', '예: 4')}${f('m', '매달 갚을 수 있는 돈 (만 원)', '예: 200')}${f('r', '대출 이자 (연 %)', '예: 4.5')}${f('y', '갚는 기간 (년)', '예: 30')}${f('i', '1년 소득 (만 원)', '몰라도 돼요')}</div>
 ${fstB()}${P.fst ? '' : `<div class="col" style="gap:6px"><span class="sub">집값에서 빌릴 수 있는 비율</span><div class="g2">${LOAN.ltv.map((x) => `<button class="opt" data-act="ltv" data-v="${x}" aria-pressed="${b.l === x}">${x === 40 ? '40% (서울·규제지역)' : '70% (그 밖의 지역)'}</button>`).join('')}</div></div>`}
 <div class="box blue" style="gap:4px" id="budo" aria-live="polite">${budT()}</div>
 <p class="sub">세금은 집이 한 채가 되고 전용 85㎡ 이하일 때로 계산했어요. 이미 집이 있으면 세금이 훨씬 커질 수 있어요. 이사비와 수리비는 넣지 않았어요. 이자는 예시이니 은행에서 본 값으로 바꿔 주세요.${fstT()}</p>
@@ -1581,7 +1601,7 @@ const ACT = {
   only: () => { S.only = !S.only; S.lay = false; drawMap(); },
   hill: () => { S.hill = !S.hill; S.lay = false; const t = kakao.maps.MapTypeId.TERRAIN; S.hill ? K.map.addOverlayMapTypeId(t) : K.map.removeOverlayMapTypeId(t); drawMap(); },
   here: () => { const add = !!S.ask; if (!navigator.geolocation) return say('이 브라우저에서는 위치를 쓸 수 없어요'); say('지금 있는 곳을 찾고 있어요'); navigator.geolocation.getCurrentPosition((p) => { const o = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!add) goTo(o.lat, o.lng, 4); else if (S.ask) askAt(o); }, () => say('위치를 알 수 없어요. 위치 권한을 확인해 주세요'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); },
-  bud: () => { Object.assign(S.bud, { c: String(P.my ?? ''), m: String(P.mp ?? ''), r: String(P.ir), y: String(P.ly) }); if (!S.bud.own && picks().length) S.bud.l = Math.min(...picks().map((a) => LOAN.ltv[tight(areaOf(a).g) ? 0 : 1])); S.over = 'bud'; drawOver(); }, fst: () => { P.fst = !P.fst; save(); redrawTrade(); }, lm: (v) => { P.lm = v; save(); redrawTrade(); }, ltv: (v) => { S.bud.l = +v; S.bud.own = true; drawOver(); },
+  bud: () => { Object.assign(S.bud, { c: String(P.my ?? ''), m: String(P.mp ?? ''), i: String(P.inc ?? ''), r: String(P.ir), y: String(P.ly) }); if (!S.bud.own && picks().length) S.bud.l = Math.min(...picks().map((a) => LOAN.ltv[tight(areaOf(a).g) ? 0 : 1])); S.over = 'bud'; drawOver(); }, fst: () => { P.fst = !P.fst; save(); redrawTrade(); }, lm: (v) => { P.lm = v; save(); redrawTrade(); }, rk: (v) => { P.rk = v; save(); redrawTrade(); }, fi: () => { S.fi = true; redrawTrade(); }, ltv: (v) => { S.bud.l = +v; S.bud.own = true; drawOver(); },
   budok: () => { const b = budget(budIn()); if (!b) return; S.over = ''; ACT.fl(b.p, 'price'); drawOver(); say(`가격 조건을 ${b.p}억 이하로 정했어요`); },
   retr: () => { retryTr(); draw(); }, retry, reload: () => { S.err = ''; if (!IX) return boot(); if (S.over === 'reg') return drawOver(); if (S.view === 'map' && K.map) return idle(); if (poolMiss().length) return loadPool().then(() => { need(pool()); draw(); }); const A = areaOf(S.area); if (A) loadGu(A.g).then(draw, () => { S.err = '단지 자료를 못 받았어요'; draw(); }); },
   det: (id, k) => openDet(id, +k || 0), tab: (v) => { S.tab = +v; drawOver(); }, more: () => { S.more += 30; drawScreen(); }, outs: () => { S.outOpen = !S.outOpen; drawScreen(); }, rents: () => { S.rentOpen = !S.rentOpen; drawScreen(); },
@@ -1694,12 +1714,13 @@ document.addEventListener('change', async (e) => {
     return rgSet(x, a === null || b === null ? P.fl[x] : rgNorm(a, b));
   }
   if (e.target.dataset.in === 'ir' || (e.target.dataset.in === 'bud' && e.target.dataset.k === 'r')) {   // 비우거나 너무 큰 값이면 전에 적은 이자로 되돌린다
-    if (!irOk(parseFloat(e.target.value))) say('대출 이자는 0부터 20 사이로 적어 주세요');
+    const ok = irOk(parseFloat(e.target.value)); if (!ok) say('대출 이자는 0부터 20 사이로 적어 주세요');
+    endFund('ir', ok);
     e.target.value = P.ir; if (e.target.dataset.in === 'bud') { S.bud.r = String(P.ir); drawBud(); }
     return;
   }
   const bk = e.target.dataset.in === 'bud' ? e.target.dataset.k : '', fk = BK[bk] || e.target.dataset.in;
-  if (FR[fk]) { const v = e.target.value; if (v ? !frOk(fk, parseFloat(v)) : fk === 'ly') say(FR[fk][2]); e.target.value = P[fk] ?? ''; if (bk) { S.bud[bk] = e.target.value; drawBud(); } return; }   // 벗어난 값은 전에 적은 값으로 되돌린다
+  if (FR[fk]) { const v = e.target.value; const ok = v ? frOk(fk, parseFloat(v)) : fk !== 'ly'; if (!ok) say(FR[fk][2]); endFund(fk, ok); e.target.value = P[fk] ?? ''; if (bk) { S.bud[bk] = e.target.value; drawBud(); } return; }   // 벗어난 값은 전에 적은 값으로 되돌린다
   if (e.target.dataset.in === 'cnt') { e.target.value = limOf(e.target.dataset.k); return; }   // 비우거나 0을 적으면 전에 정한 개수로 되돌린다
   if (e.target.dataset.in === 'sort') { S.sort = P.sort = e.target.value; save(); S.more = 30; S.top = null; e.target.blur(); drawScreen(); return; }
   if (e.target.id !== 'restore') return;
