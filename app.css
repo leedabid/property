@@ -9,7 +9,8 @@ h1,h2,h3,p{margin:0}
 h1{font-size:20px}h2{font-size:15px}
 :focus-visible{outline:3px solid #6E8BE0;outline-offset:1px}
 svg{display:block;flex:none}
-#app{position:relative;max-width:560px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+/* 100dvh 로 하면 화면을 미는 동안 높이가 바뀌어 아래 메뉴가 화면 밖으로 밀리는 폰이 있다 */
+#app{position:relative;max-width:560px;height:100%;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
 #screen{flex:1;min-height:0;display:flex;flex-direction:column}
 #nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid var(--line)}
 #nav button{border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:600}

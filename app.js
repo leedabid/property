@@ -159,7 +159,7 @@ const trGu = new Map(), trBusy = new Set();
 const OLD = new Map(), KEEP = 4000, keptK = (i) => 'kept/' + IX.gu[i].c;
 async function keepTr(i, o) { try { await (await caches.open('apt-price')).put(keptK(i), new Response(JSON.stringify(o))); } catch { /* 보관하지 못해도 앱은 그대로 쓴다 */ } }
 async function keptTr(i) { try { const r = await (await caches.open('apt-price')).match(keptK(i)); return r ? await r.json() : null; } catch { return null; } }
-function trDraw() { clearTimeout(trDraw.t); trDraw.t = setTimeout(() => { if (S.view !== 'price' && !typing('#screen') && !typing('#over')) draw(); else { drawMap(); drawLive(); } }, 60); }
+function trDraw() { clearTimeout(trDraw.t); trDraw.t = setTimeout(() => { if (moving()) return trDraw(); if (S.view !== 'price' && !typing('#screen') && !typing('#over')) draw(); else { drawMap(); drawLive(); } }, 60); }
 function loadTr(i) {
   if (trGu.has(i)) return trGu.get(i);
   trBusy.add(i);
@@ -195,8 +195,7 @@ async function loadDeals(i) {
   if (DX.get(i) || DX.get(i) === null) return;
   DX.set(i, null);
   try { DX.set(i, await getJSON(PRICES.replace('/p/', '/d/') + IX.gu[i].c + '.json')); } catch { DX.set(i, false); }
-  if (S.over === 'detail' && S.tab === 1 && !typing('#over')) drawOver();
-  if (S.view === 'cmp' && !typing('#screen')) drawScreen();
+  still(() => { if (S.over === 'detail' && S.tab === 1 && !typing('#over')) drawOver(true); if (S.view === 'cmp' && !typing('#screen')) drawScreen(true); });
 }
 function loadBd(i) {
   const k = 'b' + i;
@@ -441,8 +440,17 @@ async function next() {
   soon(); if (q.length) next();
 }
 function retry() { for (const [k, v] of CNT) if (v === -1) CNT.delete(k); bad = 0; need(S.view !== 'map' ? pool() : visible().concat(pool())); draw(); }
+/* 손가락으로 밀거나 밀던 힘으로 움직이는 동안 화면을 새로 그리면 그 자리에서 멈춘다. 뒤늦게 온 자료는 움직임이 끝난 뒤에 그린다.
+   앱이 스스로 옮긴 자리는 치지 않는다: 손을 댄 뒤 이어지는 움직임만 본다 */
+const MV = { down: false, at: 0 }, moving = () => { const d = Date.now() - MV.at; return d < (MV.down ? 5000 : 250); };
+for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel']) document.addEventListener(t, (e) => { if (e.touches) MV.down = e.touches.length > 0; MV.at = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('scroll', () => { if (moving()) MV.at = Date.now(); }, { capture: true, passive: true });
+const still = (f) => { if (moving()) setTimeout(still, 120, f); else f(); };
 let soonT = 0;
-const soon = () => { if (!soonT) soonT = setTimeout(() => { soonT = 0; if (S.view === 'map') drawMap(); else if (S.view === 'rank' || S.view === 'home' || S.view === 'cmp' || S.view === 'news') drawScreen(); else drawLive(); if (S.over === 'detail' && S.tab === 0) drawOver(); }, 250); };
+const soon = () => { if (!soonT) soonT = setTimeout(function go() {
+  if ((S.view !== 'map' || S.over) && moving()) { soonT = setTimeout(go, 120); return; }
+  soonT = 0; if (S.view === 'map') drawMap(); else if (S.view === 'rank' || S.view === 'home' || S.view === 'cmp' || S.view === 'news') drawScreen(true); else drawLive(); if (S.over === 'detail' && S.tab === 0) drawOver(true);
+}, 250); };
 
 /* ---------- 지도 ---------- */
 const LAB = new Map();               // 화면에 올라간 이름표
@@ -715,14 +723,18 @@ const refocus = (e, k) => { const f = k && e.querySelector(k); if (f) f.focus({ 
 const SCR = {}, scrKey = () => JSON.stringify([nearKey(), S.sort]);
 function leave() { const e = $('#screen'), b = e.querySelector('.body'); if (b && !e.hidden && ['rank', 'fav', 'news'].includes(S.view)) SCR[S.view] = { k: scrKey(), y: b.scrollTop, more: S.view === 'news' ? S.nn : S.more }; e.dataset.v = ''; }
 const backTo = (v) => (SCR[v] && SCR[v].k === scrKey() ? SCR[v] : null);
-function drawScreen() {
+/* quiet: 뒤늦게 온 자료 때문에 그릴 때. 보이는 내용이 그대로면 손대지 않는다 */
+const HT = { s: '', o: '' };
+function drawScreen(quiet) {
   const map = S.view === 'map'; $('#mapview').hidden = !map; $('#screen').hidden = map;
   if (map) return;
   if (S.view === 'price' && !S.top) { S.view = 'rank'; drawNav(); }      // 가격을 확인하던 중에 지역이나 조건이 바뀌면 확인할 목록이 없어진다
   const e = $('#screen'), b = e.querySelector('.body'), fk = focusKey(e), keep = b && e.dataset.v === S.view ? b.scrollTop : (backTo(S.view) || { y: 0 }).y;
   /* 더보기의 계산기에 적은 값은, 뒤늦게 온 자료가 화면을 다시 그려도 지워지지 않게 옮겨 적는다 */
   const was = S.view === 'tools' && e.dataset.v === 'tools' ? [...e.querySelectorAll('input[data-in]')].map((x) => [x.id, x.value]) : [];
-  e.innerHTML = { home: vHome, ask: vAsk, cond: vCond, rank: vRank, price: vPrice, fav: vFav, cmp: vCmp, news: vNews, tools: vTools }[S.view]();
+  const h = { home: vHome, ask: vAsk, cond: vCond, rank: vRank, price: vPrice, fav: vFav, cmp: vCmp, news: vNews, tools: vTools }[S.view]();
+  if (quiet === true && h === HT.s && e.dataset.v === S.view) return;
+  e.innerHTML = HT.s = h;
   e.dataset.v = S.view; const n = e.querySelector('.body'); if (n) n.scrollTop = keep;
   for (const [i, v] of was) $('#' + i).value = v;
   if (was.length) loan();
@@ -1220,10 +1232,11 @@ function vTools() {
 }
 
 /* ---------- 겹쳐 뜨는 화면 ---------- */
-function drawOver() {
+function drawOver(quiet) {
   const e = $('#over'), fk = focusKey(e), f = document.activeElement, keep = e.contains(f) && f.dataset.in ? [f.dataset.in, f.selectionStart] : null, b = e.querySelector('.body'), same = e.dataset.v === S.over + S.tab + S.det, top = b && same ? b.scrollTop : 0, ty = same && e.querySelector('.tys'), left = ty ? ty.scrollLeft : -1;
   if (keep && b && (f.dataset.in === 'q' || f.dataset.in === 'wq') && e.dataset.v === S.over + S.tab + S.det && drawAround(f)) return;
-  e.innerHTML = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail, bud: oBud }[S.over]() : ''; e.dataset.v = S.over + S.tab + S.det;
+  const h = S.over ? { reg: oReg, areas: oAreas, work: oWork, detail: oDetail, bud: oBud }[S.over]() : ''; if (quiet === true && same && h === HT.o) return;
+  e.innerHTML = HT.o = h; e.dataset.v = S.over + S.tab + S.det;
   const n = e.querySelector('.body'), tn = e.querySelector('.tys'), on1 = tn && tn.querySelector('[aria-pressed=true]'); if (n) n.scrollTop = top;
   refocus(e, fk);
   if (tn) tn.scrollLeft = left >= 0 ? left : on1.offsetLeft - (tn.clientWidth - on1.offsetWidth) / 2;   // 옆으로 민 자리를 지키고, 처음에는 고른 넓이가 보이게 한다
@@ -1419,7 +1432,7 @@ const nameFor = (c) => (/^(현대|삼성|한양|우성|성원|삼익|극동|동�
 const setInfo = (id, o) => { P.info[id] = { ...info(id), ...o }; if ('p' in o) P.info[id].d = o.p ? new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\s/g, '').replace(/\.$/, '') : ''; save(); };
 /* 맞는 단지를 세는 화면에서 쓸 자료를 받는다 */
 const COUNTS = ['home', 'ask', 'cond', 'rank', 'news'];
-function fill() { if (IX && COUNTS.includes(S.view)) loadPool().then(() => { if (!COUNTS.includes(S.view)) return; need(pool()); if (typing('#screen')) drawLive(); else drawScreen(); }); }
+function fill() { if (IX && COUNTS.includes(S.view)) loadPool().then(() => { if (!COUNTS.includes(S.view)) return; need(pool()); still(() => { if (!COUNTS.includes(S.view)) return; if (typing('#screen')) drawLive(); else drawScreen(true); }); }); }
 const condBack = () => (S.ask ? ask(3, S.ask.one) : view('cond'));
 function view(v) {
   const same = S.view === v && !S.over; leave(); if (same) delete SCR[v];      // 보고 있는 메뉴를 다시 누르면 맨 위로
