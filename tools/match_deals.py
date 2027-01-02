@@ -26,8 +26,17 @@ def same(a, l):
     d = set().union(*map(nos, l)) - {'1'}; cha = set(re.findall(r'(\d+)\s*차', a)) - {'1'}
     return d <= nos(a) and cha <= d
 
+# 한국부동산원 자료에는 옛 동 이름이 남아 있는데 실거래는 모두 새 이름으로 신고된다. 그대로 두면 그 동의 단지가 모두 거래 없는 곳이 된다
+RENAMED = {'4159|오산동|': '4159|여울동|'}                            # 화성시 동탄역 둘레
+def renamed(k):
+    for a, b in RENAMED.items():
+        if k.startswith(a): return b + k[len(a):]
+    return k
+
 def load(prices):
     link = json.load(open(f'{DATA}/link.json')); apt = []
+    for l in link.values():
+        for v in l.values(): v[1:] = map(renamed, v[1:])
     for g in json.load(open(f'{DATA}/index.json'))['gu']:
         for r in json.load(open(f"{DATA}/{g['c']}.json"))['rows']:
             apt.append(dict(gu=g['c'], id=r[0], n=r[1], la=r[2], ln=r[3], yr=r[7], b=base(r[1]), keys=link.get(g['c'], {}).get(r[0], [None])[1:]))
