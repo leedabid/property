@@ -393,6 +393,14 @@ const T = {
     assert.deepEqual(await f('이편한세상 옥수'), await f('e편한세상 옥수')); assert.deepEqual(await f('에스케이뷰'), await f('SK뷰')); assert.ok((await f('대치 래미안')).every((x) => x.includes('래미안'))); assert.equal((await f('대치 없는이름')).length, 0);
     await p.fill('[data-in=q]', '자이'); await p.waitForFunction(() => document.querySelector('#over').textContent.includes('단지가 더 있어요')); await p.fill('[data-in=q]', '대치 자이'); await p.waitForFunction(() => !document.querySelector('#over').textContent.includes('단지가 더 있어요')); return p;
   },
+  async '검색: 구나 시 이름을 적으면 그곳의 동 목록을 연다'(o) {
+    const p = await o({ state: base() }); await ready(p); await p.evaluate(() => openReg(true)); await p.waitForFunction(() => SR);
+    const f = (q) => p.evaluate((x) => searchGu(x).map((y) => y.t), q);
+    assert.deepEqual(await f('강남구'), ['강남구']); assert.deepEqual(await f('서울 강남'), ['강남구']); assert.deepEqual(await f('수원 영통구'), ['수원시 영통구']); assert.deepEqual(await f('수원시영통구'), ['수원시 영통구']); assert.equal((await f('성남시')).length, 3); assert.equal((await f('일산')).length, 2);
+    for (const q of ['서울', '경기도', '강', '강남역', '강남 자이', '서울 자이']) assert.deepEqual(await f(q), [], q);
+    await p.fill('[data-in=q]', '분당구'); await p.click('.list button:has-text("성남시 분당구")'); await p.waitForFunction(() => S.gu >= 0 && !S.q && document.querySelector('#over h2').textContent === '성남시 분당구'); assert.equal(await p.inputValue('[data-in=q]'), '');
+    await p.click('#over [aria-label="다시 고르기"]'); assert.ok(await p.isVisible('#over .tile:has-text("분당구")')); return p;
+  },
   async '이름이 바뀐 단지는 실거래에 신고된 이름으로도 찾고, 단지 화면에 알려 준다'(o) {
     const p = await o({ state: base() }); await ready(p); await p.evaluate(() => openReg(true)); await p.waitForFunction(() => SR);
     const f = (q) => p.evaluate((x) => search(x).filter((y) => y.id), q), one = async (q, id) => { const x = (await f(q)).find((y) => y.id === id); assert.ok(x, q); return x.s; };
