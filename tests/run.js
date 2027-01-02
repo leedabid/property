@@ -313,6 +313,27 @@ const T = {
     await p.fill('#over [data-in=my]', '4'); await p.evaluate(() => ACT.bud()); assert.equal(await p.inputValue('[data-in=bud][data-k=c]'), '4'); await p.fill('[data-in=bud][data-k=c]', '6'); assert.equal(await p.evaluate(() => P.my), 6);
     const y = p.locator('[data-in=bud][data-k=y]'); await y.fill('60'); await y.blur(); assert.deepEqual([await y.inputValue(), await p.evaluate(() => S.bud.y)], ['20', '20']); return p;      // 벗어난 값은 예산 계산에서도 되돌린다
   },
+  async '자금 칸에 벗어난 값을 한 자씩 적어도 적기 전 값으로 되돌린다'(o) {
+    const p = await o({ state: { ...base(), my: 5, ly: 30 } }); await ready(p); await pick3(p); await p.evaluate(() => openDet(favs()[0], 1));
+    for (const [k, t, v] of [['ly', '60', '30'], ['my', '5000', '5'], ['ir', '45', '4.5']]) for (const wipe of [false, true]) {
+      const i = p.locator(`#over [data-in=${k}]`); await i.click(); if (wipe) await i.fill(''); else { await i.press('End'); for (const _ of v) await i.press('Backspace'); }
+      await i.pressSequentially(t); await i.blur(); assert.deepEqual([await i.inputValue(), String(await p.evaluate((x) => P[x], k))], [v, v], k);
+    }
+    const y = p.locator('#over [data-in=ly]'); await y.click(); await y.press('End'); await y.press('Backspace'); await y.press('Backspace'); await y.blur(); assert.equal(await y.inputValue(), '30'); return p;      // 지우다 만 3년으로 남지 않는다
+  },
+  async '소득을 적으면 은행처럼 DSR 로 대출 한도를 줄이고, 내 예산에도 쓴다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    const d = (q) => p.evaluate((v) => { adopt({ ir: 4.5, ly: 30, ...v }); return dsrCap(); }, q), ann = (loan, r, y) => loan * r / 1200 / (1 - (1 + r / 1200) ** (-12 * y)) * 12;
+    assert.equal(await d({}), Infinity);      // 안 적으면 막지 않는다
+    for (const [q, r, y] of [[{ inc: 6000 }, 7.5, 30], [{ inc: 6000, rk: 'h' }, 6.9, 30], [{ inc: 6000, rk: 'c' }, 5.7, 30], [{ inc: 6000, ly: 40 }, 7.5, 30], [{ inc: 9000, ly: 10, rk: 'c' }, 5.1, 10], [{ inc: 9000, ly: 7, rk: 'c' }, 4.5, 7], [{ inc: 6000, dbt: 600 }, 7.5, 30]]) {
+      const v = await d(q), lim = q.inc * .4 - (q.dbt || 0); assert.ok(ann(v, r, y) <= lim + .01 && ann(v + 100, r, y) > lim, JSON.stringify([q, v, ann(v, r, y), lim]));
+    }
+    assert.equal(await d({ inc: 1000 }), 10000); assert.equal(await d({ inc: 1000, dbt: 400 }), 0);      // 빚이 모두 1억 이하면 DSR 을 따지지 않는다
+    assert.deepEqual(await p.evaluate(() => { adopt({ inc: '6000', dbt: -1, rk: 'toString' }); return [P.inc, P.dbt, P.rk]; }), [null, null, 'v']);
+    await p.evaluate((s) => { adopt(s); save(); }, base()); await pick3(p); await p.evaluate(() => openDet(favs()[0], 1)); await p.click('#over [data-act=fi]'); await p.locator('#over [data-in=inc]').pressSequentially('3000'); assert.equal(await p.evaluate(() => document.activeElement.dataset.in), 'inc');
+    assert.match(await text(p, '#over'), /소득으로는 대출 [\d.,]+[억만] 원까지예요/); const loan = () => p.evaluate(() => +document.querySelector('#over [data-loan]').dataset.loan), a = await loan(); assert.equal(a, await p.evaluate(() => dsrCap())); await p.click('#over [data-act=rk][data-v=c]'); assert.ok(await loan() > a);
+    await p.evaluate(() => ACT.bud()); assert.equal(await p.inputValue('[data-k=i]'), '3000'); await p.fill('[data-k=c]', '9'); await p.fill('[data-k=m]', '900'); assert.match(await text(p, '#budo'), /소득으로 본 대출 한도에 맞춘/); const b = await p.evaluate(() => budget(budIn()).p); await p.fill('[data-k=i]', ''); assert.ok(await p.evaluate(() => budget(budIn()).p) > b); return p;
+  },
   async '생애최초로 표시하면 규제지역도 70%까지 빌리는 것으로 계산한다'(o) {
     const p = await o({ state: base() }); await ready(p);
     const loan = () => p.evaluate(() => { const c = AP.get(S.det), t = deal(c).t, w = rep(t).won / 10000; return [ltvOf(c.gu), document.querySelector('#over').textContent.replace(/\s+/g, ' ').includes('생애최초라 집값의 70%'), needCash(6, false, ltvOf(c.gu)).loan, needCash(20, false, ltvOf(c.gu)).loan]; });
