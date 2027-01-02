@@ -262,6 +262,25 @@ const T = {
     await p.evaluate(() => ACT.bud()); const b = p.locator('[data-in=bud][data-k=r]'); assert.equal(await b.inputValue(), '5'); await b.fill('4.1'); await b.fill(''); await b.blur(); assert.equal(await b.inputValue(), '4.1'); assert.equal(await p.evaluate(() => P.ir), 4.1);
     assert.deepEqual(await p.evaluate(() => [0, 21, '3', null].map((v) => { adopt({ ir: v }); return P.ir; })), [0, 4.5, 4.5, 4.5]); return p;
   },
+  async '내 자금: 내 돈과 대출 방식을 바꾸면 비교와 실거래 탭이 같은 규칙으로 계산한다'(o) {
+    const p = await o({ state: base() }); await ready(p);
+    /* 6억(40%): 세금 660만 + 중개보수 240만을 더해 6.09억, 대출 한도 2.4억 */
+    const g = (q, x = [6, false, 40]) => p.evaluate(([v, y]) => { adopt({ ir: 4.5, ...v }); const n = fund(...y); return [n.loan, n.cash, n.gap, n.cut]; }, [q, x]);
+    assert.deepEqual(await g({}), [24000, 36900, null, false]); assert.deepEqual(await g({ my: 3 }), [24000, 36900, -6900, false]); assert.deepEqual(await g({ my: 5 }), [24000, 36900, 13100, false]);
+    assert.deepEqual(await g({ my: 5, lm: 'fit' }), [10900, 50000, 0, false]); assert.deepEqual(await g({ my: 3, lm: 'fit' }), [24000, 36900, -6900, true]); assert.deepEqual(await g({ my: 7, lm: 'fit' }), [0, 60900, 9100, false]); assert.deepEqual(await g({ lm: 'fit' }), [24000, 36900, null, false]);
+    assert.deepEqual(await g({ my: 5, lm: 'own', la: 1 }), [10000, 50900, -900, false]); assert.deepEqual(await g({ lm: 'own', la: 0 }), [0, 60900, null, false]); assert.deepEqual(await g({ lm: 'own', la: 3 }), [24000, 36900, null, true]);
+    const pay = await p.evaluate(() => [50, 100, 9000].map((mp) => { adopt({ lm: 'pay', mp }); const n = fund(6, false, 40); return n.loan * payF() <= mp && (n.loan === n.top || (n.loan + 100) * payF() > mp); })); assert.deepEqual(pay, [true, true, true]);
+    assert.deepEqual(await p.evaluate(() => { adopt({ ir: 0, ly: 20 }); const n = fund(6, false, 40); return [n.pay, n.int]; }), [100, 0]);
+    assert.deepEqual(await p.evaluate(() => { adopt({ my: '3', la: -1, mp: 1e9, ly: 0, lm: 'toString' }); return [P.my, P.la, P.mp, P.ly, P.lm]; }), [null, null, null, 30, 'max']);
+    await p.evaluate((s) => { adopt(s); save(); }, base()); await pick3(p); await p.evaluate(() => view('cmp')); await p.click('text=내 돈 적고 대출 바꿔 보기'); assert.match(await text(p), /취득세 등/); assert.match(await text(p), /내 돈을 적으면 나와요/);
+    const my = p.locator('#screen [data-in=my]'); await my.pressSequentially('7.5'); assert.equal(await p.evaluate(() => document.activeElement.dataset.in), 'my'); assert.match(await text(p), /(부족|남음)/); await my.fill('5000'); await my.press('Enter'); assert.equal(await my.inputValue(), '7.5');
+    await p.click('[data-act=lm][data-v=own]'); assert.match(await text(p), /대출금을 적으면/); await p.fill('#screen [data-in=la]', '1'); assert.doesNotMatch(await text(p), /대출금을 적으면/); await p.fill('#screen [data-in=ly]', '20');
+    const want = await p.evaluate(() => [...document.querySelectorAll('#screen [data-loan]')].map((e) => [+e.dataset.loan, +e.textContent])); assert.ok(want.length > 1); for (const w of want) assert.deepEqual(w, [10000, 63]);
+    await p.click('[data-act=ct][data-v="0"]'); assert.match(await text(p), /대출 1억\n매달 63만\n[\d.,]+[억만] (부족|남음)/); await p.fill('#screen [data-in=ir]', '0'); assert.match(await text(p), /대출 1억\n매달 42만/);
+    await p.reload(); await ready(p); await p.evaluate(() => openDet(favs()[0], 1)); assert.equal(await p.locator('#over [data-in=my]').inputValue(), '7.5'); assert.match(await text(p, '#over'), /내 돈과 견주면\s+[\d.,]+[억만] (부족|남음)/); await p.click('#over [data-act=lm][data-v=fit]'); assert.match(await text(p, '#over'), /대출 [\d.,]+[억만] 원 \((한도|한도라서)/);
+    await p.fill('#over [data-in=my]', ''); assert.match(await text(p, '#over'), /내 돈을 적으면 바로 계산해요/); assert.doesNotMatch(await text(p, '#over'), /내 돈과 견주면/);
+    await p.fill('#over [data-in=my]', '4'); await p.evaluate(() => ACT.bud()); assert.equal(await p.inputValue('[data-in=bud][data-k=c]'), '4'); await p.fill('[data-in=bud][data-k=c]', '6'); assert.equal(await p.evaluate(() => P.my), 6); return p;
+  },
   async '생애최초로 표시하면 규제지역도 70%까지 빌리는 것으로 계산한다'(o) {
     const p = await o({ state: base() }); await ready(p);
     const loan = () => p.evaluate(() => { const c = AP.get(S.det), t = deal(c).t, w = rep(t).won / 10000; return [ltvOf(c.gu), document.querySelector('#over').textContent.replace(/\s+/g, ' ').includes('생애최초라 집값의 70%'), needCash(6, false, ltvOf(c.gu)).loan, needCash(20, false, ltvOf(c.gu)).loan]; });
