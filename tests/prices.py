@@ -66,4 +66,9 @@ for k, g in enumerate(ix['gu']):
 assert sorted((a[1], a[0], a[2], a[3]) for a in load('search')['apt']) == sorted((i, *v) for i, v in seen.items())
 for f in ('link', 'deals'):
     for c, l in load(f).items(): assert all(i in seen and ix['gu'][seen[i][1]]['c'] == c for i in l), (f, c)
+law = {i: d for d, l in load('alias')['law'].items() for i in l}        # 행정동 이름과 다른 법정동으로도 찾을 수 있다(tools/alias.py 를 빠뜨리면 걸린다)
+LK = load('link')
+for g in ix['gu']:
+    for i, v in LK[g['c']].items():
+        b = v[1].split('|')[1].split()[-1].rstrip('가').rstrip('0123456789'); assert b[:-1] in g['d'][seen[i][2]][0] or i in law, (v, g['d'][seen[i][2]][0])
 print('단지 자료 시험 통과', len(seen), '곳')
