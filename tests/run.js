@@ -412,6 +412,18 @@ const T = {
     await p.evaluate(() => { ACT.tab('4'); }); await p.fill('[data-in="i.memo"]', '남향'); o.bump(); const now = await p.evaluate(() => UP.v); await back(); await p.waitForFunction(() => !document.querySelector('#upd').hidden);      // 적던 중에는 새로 열지 않는다
     assert.equal(await p.evaluate(() => UP.v), now); await Promise.all([p.waitForNavigation(), p.click('[data-act=renew]')]); await p.waitForFunction((n) => UP.v !== n && S.over === 'detail', now); assert.equal(await p.inputValue('[data-in="i.memo"]'), '남향'); return p;
   },
+  async '비교 화면을 손가락으로 미는 동안 자료가 와도 멈추지 않고, 멈춘 뒤에 그린다'(o) {
+    const p = await o({ state: base(), key: 1 }); await ready(p); await pick3(p); await p.waitForFunction(() => K.on);
+    await p.evaluate(() => { S.ct = 3; for (const k in D) if (D[k].k === 'n') P.lv[k] = 2; CNT.clear(); for (const f of ['keywordSearch', 'categorySearch']) { const g = K.places[f].bind(K.places); K.places[f] = (...x) => setTimeout(() => g(...x), 150); } drawScreen(); need(pool()); });
+    await p.evaluate(() => { window.N = 0; new MutationObserver(() => { N++; }).observe($('#screen'), { childList: true }); S.ct = 0; drawScreen(); }); await p.waitForTimeout(50);
+    const c = await p.context().newCDPSession(p), t = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 200, y }] : [] }), n = await p.evaluate(() => N);
+    await t('touchStart', 700); for (let i = 1; i <= 40; i++) { await t('touchMove', 700 - i * 10); await p.waitForTimeout(16); }
+    const r = await p.evaluate(() => ({ y: $('#screen .body').scrollTop, n: N, left: q.length + busy.size })); await t('touchEnd');
+    assert.ok(r.left > 0, '자료가 오는 중이어야 한다'); assert.equal(r.n, n); assert.ok(r.y > 350, `400px 를 밀었는데 ${r.y}px`);
+    await p.evaluate(() => { S.ct = 3; drawScreen(); }); await p.waitForFunction(() => !q.length && !busy.size); await p.waitForTimeout(600);
+    assert.equal(await p.evaluate(() => { const t = document.createElement('template'); t.innerHTML = vCmp(); return t.innerHTML === $('#screen').innerHTML; }), true);      // 마지막에 온 개수까지 보인다
+    const m = await p.evaluate(() => { N = 0; soon(); return new Promise((ok) => setTimeout(() => ok(N), 400)); }); assert.equal(m, 0); return p;      // 바뀐 것이 없으면 새로 그리지 않는다
+  },
   async '서비스 워커: 연결이 느리면 보관본으로 연다'(o) {
     const p = await o(); await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }); await p.reload(); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(500);
     await o.slow(true); const t = Date.now(); try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 20000 }); await p.waitForSelector('#nav button', { timeout: 10000 }); } finally { await o.slow(false); }
