@@ -239,3 +239,7 @@ i.no{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:
 .ir{white-space:nowrap;font-weight:700}#app .ir input{width:68px;height:44px;padding:0 6px;text-align:center;font-weight:700;color:var(--navy)}.cmp td .row .sub{flex:1;min-width:0}
 .tabs.five{grid-auto-columns:auto}.tabs.five button{padding:0 4px;font-size:14px;white-space:nowrap}.lack{color:#B42318!important}.left{color:#0B6B53!important}
 [data-fd]:empty{display:none}
+/* 넓이 단추(전용·공급, ㎡·평): 작게 보이되 누르는 자리는 위아래로 6px 씩 넓다 */
+.row.un{gap:6px}.seg.sm{flex:none;overflow:visible}.seg.sm button{position:relative;width:38px;min-height:32px;font-size:13px}.seg.sm button::after{content:'';position:absolute;inset:-6px 0}
+.seg.sm button:first-child{border-radius:8px 0 0 8px}.seg.sm button:last-child{border-radius:0 8px 8px 0}.seg.sm button[aria-pressed=true]{background:var(--navy);color:#fff}
+.row.un .sub{flex:1;min-width:0;margin-left:2px;font-size:11.5px;line-height:1.3;letter-spacing:-.4px;text-align:right;word-break:keep-all}
