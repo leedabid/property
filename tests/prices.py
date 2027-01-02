@@ -38,6 +38,9 @@ l = [json.load(open(f'{d}/p/s01.json')).get(i) for i in ('w1428384209', 'w142838
 # 이름이 크게 다른 단지(tools/same_names.tsv)는 모두 이어져 있고, 옆 단지에 잘못 이어졌던 곳(tools/wrong_links.tsv)은 제 거래만 갖는다
 dl = {i: x[1:] for g in json.load(open(f'{ROOT}/data/deals.json')).values() for i, x in g.items()}; lk = json.load(open(f'{ROOT}/data/link.json')); tsv = lambda f: [x.rstrip('\n').split('\t') for x in open(f'{ROOT}/tools/{f}') if x[0] != '#']
 assert not [r for r in tsv('same_names.tsv') for i in r[2].split() if r[0] not in dl.get(i, [])] and not [r for r in tsv('wrong_links.tsv') if any(r[0] in g for g in lk.values())]
+# 법정동 이름이 바뀌면 그 동의 단지가 모두 거래 없는 곳이 된다(화성 오산동 → 여울동). 단지가 여럿인 동은 1년 안에 거래가 있어야 한다
+u = collections.Counter(k.rsplit('|', 1)[0] for g in lk.values() for v in g.values() for k in v[1:]); seen = {f'{c[:4]}|{r[0]}' for ym in sorted(now)[-13:] for c, l in now[ym].items() for r in l}
+assert not [k for k, m in u.items() if m >= 5 and k not in seen], [k for k, m in u.items() if m >= 5 and k not in seen]
 g = json.load(open(f'{d}/p/s00.json')); h = {tuple(x) for t in g['w432735924'] for x in t[2:]}; s = {tuple(x) for t in g['w436407134'] for x in t[2:]}; assert h and s and not h & s
 # 오늘 받은 뒤의 예약 실행: 아무것도 안 함. 아직 안 받은 날 코드를 올리면 받는다
 d, n, a, b, was, now = run('schedule', today=True); assert not n and a == b and was == now, (n, a, b)
