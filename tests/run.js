@@ -180,8 +180,8 @@ const T = {
     };
     await p.evaluate(() => openDet(ranking().ok.map((x) => [x.c.id, Math.max(0, ...(TR.get(x.c.id) || []).map((t) => t[1]))]).sort((a, b) => b[1] - a[1])[0][0], 1)); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { S.rng = 3; drawOver(); $('#over .ch').scrollIntoView({ block: 'center' }); });
     /* 그래프 위에서 위아래로 밀면 화면이 움직이고 달은 고르지 않는다 */
-    const y0 = await p.evaluate(() => $('#over .body').scrollTop), [vx, vy] = await at(.5); await touch('touchStart', vx, vy); for (let i = 1; i <= 8; i++) { await touch('touchMove', vx, vy - i * 20); await p.waitForTimeout(8); } await touch('touchEnd'); await p.waitForTimeout(500);
-    assert.ok(await p.evaluate(() => $('#over .body').scrollTop) > y0 + 90); assert.equal(await p.evaluate(() => S.mon), '');
+    for (const rest of [0, 200]) { await p.evaluate(() => $('#over .ch').scrollIntoView({ block: 'center' })); const y0 = await p.evaluate(() => $('#over .body').scrollTop), [vx, vy] = await at(.5); await touch('touchStart', vx, vy); await p.waitForTimeout(rest); for (let i = 1; i <= 8; i++) { await touch('touchMove', vx, vy - i * 20); await p.waitForTimeout(8); } await touch('touchEnd'); await p.waitForTimeout(500);
+    assert.ok(await p.evaluate(() => $('#over .body').scrollTop) > y0 + 90); assert.equal(await p.evaluate(() => S.mon), ''); assert.equal(await p.evaluate(() => $('#over .ml').innerText), ''); }
     await p.evaluate(() => $('#over .ch').scrollIntoView({ block: 'center' })); await shot('a0'); await drag(); await shot('a1');
     /* 짧게 다시 누르면 지워지고, 한 번 더 누르면 나온다 */
     const r = await p.evaluate(() => { const b = document.querySelector(`.ch rect[data-v="${S.mon}"]`).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); await p.touchscreen.tap(...r); assert.equal(await p.evaluate(() => S.mon), ''); await p.waitForTimeout(100); await p.touchscreen.tap(...r); assert.ok(await same()); assert.ok(await p.evaluate(() => S.mon));

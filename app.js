@@ -1488,6 +1488,7 @@ document.addEventListener('pointermove', (e) => {
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => {
   const g = CG; if (!g || e.pointerId !== g.id) return; clearTimeout(g.w);
   if (t === 'pointerup') { cgAt = Date.now(); monTo(g, e.clientX); if (!g.mv && g.was === S.mon && cgAt - g.t < 300) { S.mon = ''; monPut(g.e, -1); } }      // 고른 달을 짧게 다시 누르면 지운다
+  else if (g.on && !g.mv && g.was !== S.mon && Date.now() - g.t < 500 && g.e.isConnected) { S.mon = g.was; monPut(g.e, g.was ? mIx(g.was) : -1); }      // 잠깐 머물다 위아래로 민 것은 고른 것이 아니다. 오래 누르고 본 달은 남긴다
   CG = null; MV.ch = false; g.e.querySelector('.ml').style.minHeight = '';
 });
 document.addEventListener('click', (e) => { if (Date.now() - cgAt < 500 && e.target.closest('svg.chart')) e.stopPropagation(); }, true);
