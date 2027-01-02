@@ -107,6 +107,19 @@ const T = {
     const bad = await p.evaluate(() => { P.fl.py = [[39, 40]]; const l = pool().filter((c) => (typeOf(c.id, 84) || [])[1]), b = l.filter((c) => !deal(c) || deal(c).m2 !== 84).length; P.fl.py = [[34, 35]]; const x = l.filter((c) => (deal(c) || {}).m2 === 84).length; P.fl.py = 0; return [l.length > 3, b, x]; }); assert.deepEqual(bad, [true, 0, 0]);
     await p.evaluate(() => { SU.clear(); drawScreen(); }); t = await text(p, 'table'); assert.match(t, /공급면적\s+확인 전/); assert.doesNotMatch(t, /39\./); return p;
   },
+  async '비교: 전용·공급과 ㎡·평을 바꾸고, 기억하고, 넓이 줄의 자리를 지킨다'(o) {
+    const p = await o({ state: base(), areas: (f) => { const j = JSON.parse(price('p/' + f.slice(2))), r = {}; for (const id in j) for (const t of j[id]) if (t[0] === 84) for (const x of t.slice(2)) (r[id] = r[id] || {})[x[4]] = [112.4, 112.4]; return r; } });
+    await ready(p); await pick3(p); const on = '#screen .scopes [aria-pressed=true]', rows = () => p.evaluate(() => [...document.querySelectorAll('.cmp tbody tr')].map((x) => x.innerText.replace(/\s+/g, ' ')));
+    assert.match(await text(p, on), /^84㎡ 안팎/); let t = await rows(); assert.match(t[0], /^전용면적 8[\d.~]+㎡ 2[\d.~]+평/); assert.match(t[1], /^공급면적 112\.4㎡ 34\.0평/);
+    await p.click('#screen [data-act=au][data-v=p]'); assert.match(await text(p, on), /^25\.4평 안팎/); t = await rows(); assert.match(t[0], /^전용면적 2[\d.~]+평 8[\d.~]+㎡/); assert.match(t[1], /^공급면적 34\.0평 112\.4㎡/);
+    await p.click('#screen [data-act=av][data-v=s]'); assert.match(await text(p, on), /^34\.0평\s+전용 25\.4평 안팎/); t = await rows(); assert.match(t[0], /^공급면적/); assert.ok(t.findIndex((x) => /^공급 평당/.test(x)) < t.findIndex((x) => /^전용 평당/.test(x))); assert.match(await text(p), /공급 평당 낮음|한눈에/);
+    await p.click('#screen [data-act=au][data-v=""]'); assert.match(await text(p, on), /^112㎡\s+전용 84㎡ 안팎/);
+    for (const k of [1, 2]) { await p.click(`[data-act=ct][data-v="${k}"]`); assert.equal(await p.locator('#screen [data-act=av]').count(), 2); }
+    await p.click('[data-act=ct][data-v="0"]'); await p.evaluate(() => { P.cmp = {}; const l = [...AP.values()].sort((x, y) => (TR.get(y.id) || []).length - (TR.get(x.id) || []).length).slice(0, 12), a = l.flatMap((x, i) => l.slice(i + 1).map((y) => [x, y])).sort((x, y) => sizes(y).length - sizes(x).length)[0]; for (const c of a) P.fav[c.id] = P.cmp[c.id] = 1; drawScreen(); }); const n = await p.locator('#screen [data-act=cs]').count(); await p.locator('#screen [data-act=cs]').last().click();
+    const seen = () => p.evaluate((s) => { const a = document.querySelector(s).getBoundingClientRect(), b = document.querySelector('#screen .scopes').getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; }, on); assert.ok(n > 1, n); assert.ok(await seen()); await p.click('#screen [data-act=au][data-v=p]'); assert.ok(await seen());
+    await p.evaluate(() => { SU.clear(); S.cs = 84; drawScreen(); }); assert.match(await text(p, on), /^공급 확인 전\s+전용 25\.4평/); assert.match(await text(p), /전용 평당/);
+    await p.reload(); await ready(p); assert.deepEqual(await p.evaluate(() => [P.av, P.au]), ['s', 'p']); return p;
+  },
   async '실거래 탭: 전용·공급과 ㎡·평을 바꾸고, 내려도 넓이 줄이 남는다'(o) {
     const p = await o({ state: base(), areas: (f) => { const j = JSON.parse(price('p/' + f.slice(2))), r = {}; for (const id in j) for (const t of j[id]) if (t[0] === 84) for (const x of t.slice(2)) (r[id] = r[id] || {})[x[4]] = [112.4, 112.4]; return r; } });
     await ready(p); await p.evaluate(() => { const c = ranking().ok.map((r) => r.c).find((x) => { const l = TR.get(x.id) || []; return l.length > 1 && l.some((t) => t[0] === 84 && t[1] > 9); }); openDet(c.id, 1); S.ty = '84'; }); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { S.dn = 40; drawOver(); });
