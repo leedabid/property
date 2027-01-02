@@ -73,6 +73,7 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const irOk = (v) => typeof v === 'number' && v >= 0 && v <= 20;      // 대출 이자로 받아들이는 값(NaN 은 걸러진다)
 const FR = { my: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], la: [0, 1000, '억 단위로 적어 주세요. 5천만 원은 0.5예요'], mp: [0, 99999, '만 원 단위로 적어 주세요. 200만 원은 200이에요'], ly: [1, 50, '갚는 기간은 1년부터 50년 사이로 적어 주세요'] };      // 자금 칸: [가장 작은 값, 가장 큰 값, 벗어났을 때 안내]
 const frOk = (k, v) => typeof v === 'number' && v >= FR[k][0] && v <= FR[k][1];
+const BK = { c: 'my', m: 'mp', r: 'ir', y: 'ly' };      // 내 예산 계산의 칸 -> 저장하는 값
 const LM = { max: '한도까지 최대로', fit: '모자란 만큼만', own: '대출금 직접 정하기', pay: '매달 낼 돈에 맞추기' };
 const pyAdopt = (v) => (Array.isArray(v) ? pyNorm(v.filter((x) => Array.isArray(x) && x.length === 2 && x.every((y) => typeof y === 'number' && y >= 0)).map((x) => [x[0], Math.min(INF, x[1])])) : num(v) ? pyNorm([pyBand(v === 10 ? 0 : v)]) : 0);   // 숫자 하나는 첫 버전의 저장값
 const MAXV = 10;                     // 최근 본 단지(P.vs) 수. 한 줄은 [단지 id, 이름, 구 코드]
@@ -1658,7 +1659,7 @@ document.addEventListener('input', (e) => {
   else if (k === 'py') { const v = parseFloat(dec(t)); $('#m2').value = v ? (v * 3.305785).toFixed(1) : ''; }
   else if (k === 'm2') { const v = parseFloat(dec(t)); $('#py').value = v ? (v / 3.305785).toFixed(1) : ''; }
   else if (k === 'ln') { dec(t); loan(); }
-  else if (k === 'bud') { S.bud[t.dataset.k] = dec(t); setFund({ c: 'my', m: 'mp', r: 'ir', y: 'ly' }[t.dataset.k], t); drawBud(); }
+  else if (k === 'bud') { S.bud[t.dataset.k] = dec(t); setFund(BK[t.dataset.k], t); drawBud(); }
   else if (k === 'ir' || FR[k]) setFund(k, t);
 });
 function loan() {
@@ -1678,7 +1679,8 @@ document.addEventListener('change', async (e) => {
     e.target.value = P.ir; if (e.target.dataset.in === 'bud') { S.bud.r = String(P.ir); drawBud(); }
     return;
   }
-  if (FR[e.target.dataset.in]) { const k = e.target.dataset.in, v = e.target.value; if (v ? !frOk(k, parseFloat(v)) : k === 'ly') say(FR[k][2]); e.target.value = P[k] ?? ''; return; }   // 벗어난 값은 전에 적은 값으로 되돌린다
+  const bk = e.target.dataset.in === 'bud' ? e.target.dataset.k : '', fk = BK[bk] || e.target.dataset.in;
+  if (FR[fk]) { const v = e.target.value; if (v ? !frOk(fk, parseFloat(v)) : fk === 'ly') say(FR[fk][2]); e.target.value = P[fk] ?? ''; if (bk) { S.bud[bk] = e.target.value; drawBud(); } return; }   // 벗어난 값은 전에 적은 값으로 되돌린다
   if (e.target.dataset.in === 'cnt') { e.target.value = limOf(e.target.dataset.k); return; }   // 비우거나 0을 적으면 전에 정한 개수로 되돌린다
   if (e.target.dataset.in === 'sort') { S.sort = P.sort = e.target.value; save(); S.more = 30; S.top = null; e.target.blur(); drawScreen(); return; }
   if (e.target.id !== 'restore') return;

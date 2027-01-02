@@ -292,7 +292,8 @@ const T = {
     await p.click('[data-act=ct][data-v="0"]'); assert.match(await text(p), /대출 1억\n매달 63만\n[\d.,]+[억만] (부족|남음)/); await p.fill('#screen [data-in=ir]', '0'); assert.match(await text(p), /대출 1억\n매달 42만/);
     await p.reload(); await ready(p); await p.evaluate(() => openDet(favs()[0], 1)); assert.equal(await p.locator('#over [data-in=my]').inputValue(), '7.5'); assert.match(await text(p, '#over'), /내 돈과 견주면\s+[\d.,]+[억만] (부족|남음)/); await p.click('#over [data-act=lm][data-v=fit]'); assert.match(await text(p, '#over'), /대출 [\d.,]+[억만] 원 \((한도|한도라서)/);
     await p.fill('#over [data-in=my]', ''); assert.match(await text(p, '#over'), /내 돈을 적으면 바로 계산해요/); assert.doesNotMatch(await text(p, '#over'), /내 돈과 견주면/);
-    await p.fill('#over [data-in=my]', '4'); await p.evaluate(() => ACT.bud()); assert.equal(await p.inputValue('[data-in=bud][data-k=c]'), '4'); await p.fill('[data-in=bud][data-k=c]', '6'); assert.equal(await p.evaluate(() => P.my), 6); return p;
+    await p.fill('#over [data-in=my]', '4'); await p.evaluate(() => ACT.bud()); assert.equal(await p.inputValue('[data-in=bud][data-k=c]'), '4'); await p.fill('[data-in=bud][data-k=c]', '6'); assert.equal(await p.evaluate(() => P.my), 6);
+    const y = p.locator('[data-in=bud][data-k=y]'); await y.fill('60'); await y.blur(); assert.deepEqual([await y.inputValue(), await p.evaluate(() => S.bud.y)], ['20', '20']); return p;      // 벗어난 값은 예산 계산에서도 되돌린다
   },
   async '생애최초로 표시하면 규제지역도 70%까지 빌리는 것으로 계산한다'(o) {
     const p = await o({ state: base() }); await ready(p);
