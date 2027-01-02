@@ -57,3 +57,13 @@ ym = datetime.datetime.now(prices.KST).strftime('%Y%m'); d, n, a, b, was, now = 
 try: run('schedule', fail=True); assert False, '멈추지 않음'
 except SystemExit as e: assert '그대로' in str(e)
 print('실거래가 받기 시험 통과')
+
+# 단지 자료끼리 맞는다: 구와 동의 단지 수, 검색, 지번이 모두 같은 단지를 가리키고 번호가 겹치지 않는다
+D = f'{ROOT}/data'; load = lambda f: json.load(open(f'{D}/{f}.json')); ix = load('index'); seen = {}
+for k, g in enumerate(ix['gu']):
+    l = load(g['c'])['rows']; assert len(l) == g['k'] and collections.Counter(r[4] for r in l) == collections.Counter({i: d[1] for i, d in enumerate(g['d']) if d[1]}), g['n']
+    for r in l: assert r[0] not in seen and len(r) == 19, r; seen[r[0]] = (r[1], k, r[4])
+assert sorted((a[1], a[0], a[2], a[3]) for a in load('search')['apt']) == sorted((i, *v) for i, v in seen.items())
+for f in ('link', 'deals'):
+    for c, l in load(f).items(): assert all(i in seen and ix['gu'][seen[i][1]]['c'] == c for i in l), (f, c)
+print('단지 자료 시험 통과', len(seen), '곳')
