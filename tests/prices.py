@@ -57,3 +57,18 @@ ym = datetime.datetime.now(prices.KST).strftime('%Y%m'); d, n, a, b, was, now = 
 try: run('schedule', fail=True); assert False, '멈추지 않음'
 except SystemExit as e: assert '그대로' in str(e)
 print('실거래가 받기 시험 통과')
+
+# 단지 자료끼리 맞는다: 구와 동의 단지 수, 검색, 지번이 모두 같은 단지를 가리키고 번호가 겹치지 않는다
+D = f'{ROOT}/data'; load = lambda f: json.load(open(f'{D}/{f}.json')); ix = load('index'); seen = {}
+for k, g in enumerate(ix['gu']):
+    l = load(g['c'])['rows']; assert len(l) == g['k'] and collections.Counter(r[4] for r in l) == collections.Counter({i: d[1] for i, d in enumerate(g['d']) if d[1]}), g['n']
+    for r in l: assert r[0] not in seen and len(r) == 19, r; seen[r[0]] = (r[1], k, r[4])
+assert sorted((a[1], a[0], a[2], a[3]) for a in load('search')['apt']) == sorted((i, *v) for i, v in seen.items())
+for f in ('link', 'deals'):
+    for c, l in load(f).items(): assert all(i in seen and ix['gu'][seen[i][1]]['c'] == c for i in l), (f, c)
+law = {i: d for d, l in load('alias')['law'].items() for i in l}        # 행정동 이름과 다른 법정동으로도 찾을 수 있다(tools/alias.py 를 빠뜨리면 걸린다)
+LK = load('link')
+for g in ix['gu']:
+    for i, v in LK[g['c']].items():
+        b = v[1].split('|')[1].split()[-1].rstrip('가').rstrip('0123456789'); assert b[:-1] in g['d'][seen[i][2]][0] or i in law, (v, g['d'][seen[i][2]][0])
+print('단지 자료 시험 통과', len(seen), '곳')

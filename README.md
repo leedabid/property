@@ -14,6 +14,7 @@
 - `tools/match_place.py`: 그래도 못 붙인 단지를 주변 장소의 주소로 알아낸 지번 위치, 이름, 동 수로 찾음. K-apt 단지 기본정보 파일을 함께 주면 새 아파트와 임대 단지도 찾음. `match_more.py` 다음에 더 찾는 곳이 없을 때까지(두 번쯤) 돌리고, 끝나면 `data/index.json`의 `ver`를 바꿈
 - `tools/add_missing.py`: 지도에 아파트 건물만 있고 이름이 없어 빠진 단지를 한국부동산원 목록과 주변 장소의 주소로 찾아 넣음. `match_place.py` 다음에 실행하고, `--write` 없이 돌리면 이미 있는 단지를 가리고 다시 찾아 정확도를 잼
 - `tools/households.py`: 한 단지가 A·B단지, 분양·임대, 동 번호별로 나뉘어 등록돼 세대수가 일부만 들어간 곳을 `tools/households.tsv`(한국부동산원)와 `tools/kapt.tsv`(K-apt, 임대 동 포함)대로 바로잡음. 자료를 다시 만들 때 `match_deals.py` 다음, 맨 마지막에 실행
+- `tools/add_osm.py`: 나중에 OpenStreetMap 에 새로 그려진 단지를 더하고 자리나 지번이 틀린 단지를 고침. 목록은 `tools/osm_added.tsv`. `households.py` 다음, `nosale.py` 앞에 실행하고, `--write` 없이 돌리면 이미 있는 단지의 거리를 다시 재서 자료와 견줌
 - `tools/nosale.py`: 단지 전체가 임대이거나 공무원 임대, 사택이라 매매로 살 수 없는 단지를 K-apt 단지 기본정보로 찾아 `data/nosale.json`에 적음. `households.py` 다음에 실행. 앱은 이 단지를 순위에서 빼고 이유를 보여 줌
 - `tools/alias.py`: 실거래로 신고된 이름이 앱 이름과 많이 다른 단지(이름을 바꾼 곳, 마을 이름으로 불리는 곳)를 `data/alias.json`에 적고, 틀린 단지 이름을 바로잡음. `nosale.py` 다음에 실행. 앱은 이 이름으로도 찾고 단지 화면에 알려 줌
 - `tools/`: 자료를 다시 만드는 스크립트
