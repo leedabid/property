@@ -168,6 +168,27 @@ const T = {
     await p.evaluate(async () => { const r = ranking().ok.find((x) => (TR.get(x.c.id) || []).some((t) => t[1] > 12)); openDet(r.c.id, 1); });
     await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => drawOver()); await p.focus('svg [data-act=mon]'); await p.keyboard.press('Enter'); assert.notEqual(await p.evaluate(() => S.mon), ''); return p;
   },
+  async '흐름 그래프: 누른 채 밀면 달이 따라 바뀌고, 그 달의 모든 거래와 평균이 나온다'(o) {
+    const p = await o({ state: base(), scale: 2 }); await ready(p); const cdp = await p.context().newCDPSession(p), shot = (n) => process.env.SHOT && p.screenshot({ path: `${process.env.SHOT}/${n}.png` });
+    const at = (k) => p.evaluate((k) => { const b = document.querySelector('svg.chart').getBoundingClientRect(); return [b.left + b.width * k, b.top + b.height / 2]; }, k), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    /* 화면에 나온 달의 건수와 평균을 원래 자료로 다시 센다 */
+    const same = () => p.evaluate(() => { const e = document.querySelector('.ch'), d = CH[e.dataset.ch], m = S.mon; return d.ser.every((s, i) => { const l = s.l.filter((x) => x[0].slice(0, 4) === m), v = l.filter((x) => !x[3]), u = e.querySelectorAll('.ml ul')[i]; return u.children.length === l.length && l.every((x) => u.innerText.includes(eok(x[1]))) && (!v.length || e.querySelector('.rd').innerText.includes(eok(v.reduce((a, x) => a + x[1], 0) / v.length))); }); });
+    const drag = async () => {
+      const [x, y] = await at(.25), seen = []; await p.evaluate(() => { window.svg0 = document.querySelector('svg.chart'); window.top0 = svg0.getBoundingClientRect().top; }); await touch('touchStart', x, y); await p.waitForTimeout(200); seen.push(await p.evaluate(() => S.mon)); assert.ok(seen[0]); assert.ok(await same());
+      for (let i = 1; i <= 8; i++) { await touch('touchMove', x + i * 28, y + i * 3); await p.waitForTimeout(20); seen.push(await p.evaluate(() => S.mon)); assert.ok(await same()); }
+      assert.ok(await p.evaluate(() => moving() && svg0.isConnected && Math.abs(svg0.getBoundingClientRect().top - top0) < .5)); await touch('touchEnd'); await p.waitForTimeout(100); assert.ok(new Set(seen).size >= 4, seen.join()); assert.deepEqual(seen, seen.slice().sort()); assert.equal(await p.evaluate(() => S.mon), seen.at(-1));
+    };
+    await p.evaluate(() => openDet(ranking().ok.map((x) => [x.c.id, Math.max(0, ...(TR.get(x.c.id) || []).map((t) => t[1]))]).sort((a, b) => b[1] - a[1])[0][0], 1)); await p.waitForFunction(() => DX.get(AP.get(S.det).gu)); await p.evaluate(() => { S.rng = 3; drawOver(); $('#over .ch').scrollIntoView({ block: 'center' }); });
+    /* 그래프 위에서 위아래로 밀면 화면이 움직이고 달은 고르지 않는다 */
+    const y0 = await p.evaluate(() => $('#over .body').scrollTop), [vx, vy] = await at(.5); await touch('touchStart', vx, vy); for (let i = 1; i <= 8; i++) { await touch('touchMove', vx, vy - i * 20); await p.waitForTimeout(8); } await touch('touchEnd'); await p.waitForTimeout(500);
+    assert.ok(await p.evaluate(() => $('#over .body').scrollTop) > y0 + 90); assert.equal(await p.evaluate(() => S.mon), '');
+    await p.evaluate(() => $('#over .ch').scrollIntoView({ block: 'center' })); await shot('a0'); await drag(); await shot('a1');
+    /* 짧게 다시 누르면 지워지고, 한 번 더 누르면 나온다 */
+    const r = await p.evaluate(() => { const b = document.querySelector(`.ch rect[data-v="${S.mon}"]`).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); await p.touchscreen.tap(...r); assert.equal(await p.evaluate(() => S.mon), ''); await p.waitForTimeout(100); await p.touchscreen.tap(...r); assert.ok(await same()); assert.ok(await p.evaluate(() => S.mon));
+    await p.evaluate(() => { ACT.close(); S.rng = 1; }); await pick3(p); await p.click('[data-act=ct][data-v="1"]'); await p.waitForSelector('svg.chart'); await drag(); await shot('c1');
+    if (process.env.SHOT) { await p.evaluate(() => { P.big = true; setBig(); }); await p.waitForTimeout(100); await drag(); await shot('c2'); }
+    assert.ok(await p.evaluate(() => { const b = $('#screen .body'); return b.scrollWidth <= b.clientWidth; })); return p;
+  },
   async '단추를 누른 채 기다려도 실거래가가 오면 목록이 바뀐다'(o) {
     let go, wait = new Promise((ok) => { go = ok; }); const p = await o({ state: base(), net: async () => { await wait; } });
     await p.waitForFunction(() => IX && !poolMiss().length); await tab(p, 'rank'); await p.click('[data-act=scope][data-v=all]'); assert.equal(await p.evaluate(() => document.activeElement.dataset.act), 'scope');
