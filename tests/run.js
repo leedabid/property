@@ -247,10 +247,20 @@ const T = {
     /* 6억: 40% 는 2.4억, 세금 660만 + 중개보수 240만. 20억은 한도 4억, 30억은 2억 */
     const g = (...x) => p.evaluate((v) => { const n = needCash(...v); return [n.loan, n.cash]; }, x);
     assert.deepEqual(await g(6, false, 40), [24000, 36900]); assert.deepEqual(await g(6, false, 70), [42000, 18900]); assert.equal((await g(20, false, 40))[0], 40000); assert.equal((await g(30, false, 70))[0], 20000);
-    assert.equal(await p.evaluate(() => { S.bud.r = '0'; const n = needCash(6, false, 40).pay; S.bud.r = '4.5'; return n; }), 67); assert.equal(await p.evaluate(() => needCash(6, false, 40).pay), 1216 / 10 + .4 | 0);
+    assert.equal(await p.evaluate(() => { P.ir = 0; const n = needCash(6, false, 40).pay; P.ir = 4.5; return n; }), 67); assert.equal(await p.evaluate(() => needCash(6, false, 40).pay), 1216 / 10 + .4 | 0);
     /* 예산 계산과 같은 규칙이어야 한다: 그 돈으로 살 수 있다고 나와야 함 */
     assert.deepEqual(await p.evaluate(() => [3, 6, 9, 14, 20, 28].filter((x) => { const n = needCash(x, false, 40), b = budget({ ...S.bud, l: 40, c: String(n.cash / 10000), m: '99999' }); return !b || b.p < x - 1e-9; })), []);
     await p.evaluate(() => openDet(ranking().ok[0].c.id, 1)); assert.match(await text(p, '#over'), /필요한 내 돈\s+약 [\d.,]+[만억] 원부터\s+대출 최대 [\d.,]+[만억] 원\s+매달 약 [\d,]+만 원씩 30년/); return p;
+  },
+  async '대출 이자: 비교와 실거래 탭에서 바로 바꾸고, 어디서나 같은 값을 기억한다'(o) {
+    const p = await o({ state: base() }); await ready(p); await pick3(p); await p.evaluate(() => view('cmp')); const box = p.locator('#screen [data-in=ir]'), pays = (q) => p.evaluate((x) => [...document.querySelectorAll(x + ' [data-loan]')].map((e) => [+e.dataset.loan, +e.textContent.replace(/,/g, '')]), q);
+    const want = (l, r) => l.map(([w]) => [w, Math.round(w * (r / 1200) / (1 - (1 + r / 1200) ** -360))]);
+    let l = await pays('#screen'); assert.ok(l.length > 1); assert.equal(await box.inputValue(), '4.5'); assert.deepEqual(l, want(l, 4.5));
+    await box.fill(''); assert.deepEqual(await pays('#screen'), l); await box.pressSequentially('3.8'); assert.equal(await p.evaluate(() => document.activeElement.dataset.in), 'ir'); assert.deepEqual(await pays('#screen'), want(l, 3.8));
+    await box.fill('38'); assert.deepEqual(await pays('#screen'), want(l, 3.8)); await box.press('Enter'); assert.equal(await box.inputValue(), '3.8');      // 점을 빠뜨린 값은 쓰지 않는다
+    await p.reload(); await ready(p); await p.evaluate(() => openDet(favs()[0], 1)); const d = p.locator('#over [data-in=ir]'); assert.equal(await d.inputValue(), '3.8'); await d.fill('5'); l = await pays('#over'); assert.equal(l.length, 1); assert.deepEqual(l, want(l, 5));
+    await p.evaluate(() => ACT.bud()); const b = p.locator('[data-in=bud][data-k=r]'); assert.equal(await b.inputValue(), '5'); await b.fill('4.1'); await b.fill(''); await b.blur(); assert.equal(await b.inputValue(), '4.1'); assert.equal(await p.evaluate(() => P.ir), 4.1);
+    assert.deepEqual(await p.evaluate(() => [0, 21, '3', null].map((v) => { adopt({ ir: v }); return P.ir; })), [0, 4.5, 4.5, 4.5]); return p;
   },
   async '생애최초로 표시하면 규제지역도 70%까지 빌리는 것으로 계산한다'(o) {
     const p = await o({ state: base() }); await ready(p);
