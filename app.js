@@ -451,7 +451,7 @@ async function next() {
 function retry() { for (const [k, v] of CNT) if (v === -1) CNT.delete(k); bad = 0; need(S.view !== 'map' ? pool() : visible().concat(pool())); draw(); }
 /* 손가락으로 밀거나 밀던 힘으로 움직이는 동안 화면을 새로 그리면 그 자리에서 멈춘다. 뒤늦게 온 자료는 움직임이 끝난 뒤에 그린다.
    앱이 스스로 옮긴 자리는 치지 않는다: 손을 댄 뒤 이어지는 움직임만 본다 */
-const MV = { down: false, at: 0 }, moving = () => { const d = Date.now() - MV.at; return d < (MV.down ? 5000 : 250); };
+const MV = { down: false, at: 0, ch: false }, moving = () => { const d = Date.now() - MV.at; return MV.ch || d < (MV.down ? 5000 : 250); };
 for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel']) document.addEventListener(t, (e) => { if (e.touches) MV.down = e.touches.length > 0; MV.at = Date.now(); }, { capture: true, passive: true });
 document.addEventListener('scroll', () => { if (moving()) MV.at = Date.now(); }, { capture: true, passive: true });
 const still = (f) => { if (moving()) setTimeout(still, 120, f); else f(); };
@@ -1278,7 +1278,7 @@ function vCmp() {
       line('총점', (c, i) => esc(scoreT(rs[i])), (c, i) => (rs[i].out ? null : rs[i].s))])}${leg}${l.some((c) => tight(c.gu)) && ts.some(Boolean) ? fstB() : ''}<span class="sub">대표 가격은 석 달 안 최근 거래(최대 5건)의 가운데값이고 직거래는 뺐어요. 필요한 내 돈은 ${lmOf() === 'max' ? '대출을 한도까지 받고' : '자금에서 고른 대출로'} 세금과 중개보수를 더한 어림값이고, 규제지역인지에 따라 대출이 달라요. 공급면적은 건축물대장에서 전용면적에 계단, 복도, 벽체 같은 주거공용을 더한 값이에요. 찾지 못한 곳은 어림하지 않고 "확인 전"으로 둬요.</span>`;
   } else if (S.ct === 1) {
     const ready = ds.every((x) => x), ok = l.map((c, i) => i).filter((i) => ds[i] && ds[i].length);
-    h = !ready ? (ds.includes(false) ? noDeals : '<span class="sub">거래를 받고 있어요.</span>') : !ok.length ? '' : `<div class="row between"><h2>가격 흐름</h2>${rngB()}</div><div class="lg">${ok.map((i) => `<span>${no(i)}${esc(l[i].s)}</span>`).join('')}</div>${chart(ok.map((i) => ({ n: l[i].s, co: CO[i], l: ds[i] })))}${table([
+    h = !ready ? (ds.includes(false) ? noDeals : '<span class="sub">거래를 받고 있어요.</span>') : !ok.length ? '' : `<div class="row between"><h2>가격 흐름</h2>${rngB()}</div><div class="lg">${ok.map((i) => `<span>${no(i)}${esc(l[i].s)}</span>`).join('')}</div>${chart(ok.map((i) => ({ n: l[i].s, co: CO[i], l: ds[i] })), 'c')}${table([
       line('최근 반년', (c, i) => { if (!ts[i]) return ''; const x = half(ds[i]); return x.pct === null ? cell('거래 적음', `${x.n1}건 → ${x.n2}건`) : cell(Math.abs(x.pct) < 1 ? '비슷' : `${Math.abs(x.pct)}% ${x.pct > 0 ? '오름' : '내림'}`, `${eok(x.w1)} → ${eok(x.w2)}`); }),
       line('1년 거래', (c, i) => ts[i] && cell(ts[i][1] + '건')),
       line(span() > 12 ? `최근 ${span()}달 최고` : '1년 최고', (c, i) => { const t = ds[i].filter((x) => !x[3]).reduce((p, x) => (!p || x[1] > p[1] ? x : p), null); return t && cell(eok(t[1]), dayT(t[0])); }),
@@ -1431,7 +1431,7 @@ const pctT = (p) => (p === null ? '거래가 적어 말하기 어려워요' : Ma
 const span = () => mIx(TX.last) - (TX.since ? +TX.since.slice(2, 4) * 12 + +TX.since.slice(4) - 1 : mIx(TX.last) - 11) + 1;   // 받아 둔 달 수
 const rngB = () => (span() > 12 ? `<div class="seg wide">${[1, 3].map((y) => `<button data-act="rng" data-v="${y}" aria-pressed="${S.rng === y}">${y === 1 ? '1년' : span() >= 36 ? '3년' : '전체'}</button>`).join('')}</div>` : '');
 /* 흐름 그림. 점은 거래 한 건(여러 단지를 견줄 때는 생략), 선은 달마다의 가운데값. 직거래는 빈 점으로 그리고 선에는 넣지 않는다 */
-function chart(ser) {
+function chart(ser, id) {
   const last = mIx(TX.last), n = S.rng === 1 ? 12 : Math.max(12, span()), first = last - n + 1, one = ser.length === 1;
   ser = ser.map((s) => { const l = s.l.filter((x) => mIx(x[0]) >= first), by = new Map(); for (const x of l) if (!x[3]) { const k = mIx(x[0]); by.has(k) ? by.get(k).push(x[1]) : by.set(k, [x[1]]); } return { ...s, l, by: [...by].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, med(v), v.length]) }; });
   const all = ser.flatMap((s) => (one ? s.l.map((x) => x[1]) : s.by.map((x) => x[1]))); if (!all.length) return '<span class="sub">이 기간에는 거래가 없어요.</span>';
@@ -1439,15 +1439,60 @@ function chart(ser) {
   const L = 42, R = 312, T = 10, B = 132, w = (R - L) / n, x = (k) => L + (k - first + .5) * w, xd = (d) => L + (mIx(d) - first + (+d.slice(4) - .5) / 31) * w, y = (v) => B - (B - T) * (v - lo) / (hi - lo), f = (v) => v.toFixed(1);
   let g = ''; for (let v = lo; v <= hi; v += st) g += `<path d="M${L} ${f(y(v))}H${R}" stroke="#D9DEE7"/><text x="${L - 5}" y="${f(y(v) + 3.5)}" text-anchor="end">${eok(v)}</text>`;
   const tick = n > 18 ? 12 : 3; for (let k = last; k >= first; k -= tick) g += `<text x="${f(x(k))}" y="147" text-anchor="${k === last ? 'end' : 'middle'}"${k === last ? ` dx="${f(w / 2)}"` : ''}>${mKey(k).replace(/(..)(..)/, '20$1.$2')}</text>`;
-  const pk = S.mon && mIx(S.mon) >= first ? mIx(S.mon) : -1; if (pk >= 0) g += `<path d="M${f(x(pk))} ${T}V${B}" stroke="#55607A" stroke-dasharray="3 3"/>`;
   for (const s of ser) {
     if (one) g += s.l.map((a) => `<circle cx="${f(xd(a[0]))}" cy="${f(y(a[1]))}" r="2.5" ${a[3] ? `fill="#fff" stroke="${s.co}"` : `fill="${s.co}" fill-opacity=".35"`}/>`).join('');
-    g += `<polyline points="${s.by.map((a) => f(x(a[0])) + ',' + f(y(a[1]))).join(' ')}" fill="none" stroke="${s.co}" stroke-width="2" stroke-linejoin="round"/>` + (n > 18 && s.by.length > 1 ? '' : s.by.map((a) => `<circle cx="${f(x(a[0]))}" cy="${f(y(a[1]))}" r="${a[0] === pk ? 5.5 : 4}" fill="${s.co}" stroke="#fff" stroke-width="1.5"/>`).join(''));
+    g += `<polyline points="${s.by.map((a) => f(x(a[0])) + ',' + f(y(a[1]))).join(' ')}" fill="none" stroke="${s.co}" stroke-width="2" stroke-linejoin="round"/>` + (n > 18 && s.by.length > 1 ? '' : s.by.map((a) => `<circle cx="${f(x(a[0]))}" cy="${f(y(a[1]))}" r="4" fill="${s.co}" stroke="#fff" stroke-width="1.5"/>`).join(''));
   }
-  const say1 = (k) => ser.map((s) => { const a = s.by.find((z) => z[0] === k); return `${one ? '' : s.n + ' '}${a ? `${eok(a[1])} (${a[2]}건)` : '거래 없음'}`; });
-  for (let k = first; k <= last; k++) if (ser.some((s) => s.by.some((a) => a[0] === k))) g += `<rect data-act="mon" data-v="${mKey(k)}" x="${f(x(k) - w / 2)}" y="0" width="${f(w)}" height="${B}" fill="transparent" role="button" tabindex="0" aria-label="${esc(mT(mKey(k)) + ' ' + say1(k).join(', '))}"/>`;
-  return `<svg class="chart" viewBox="0 0 320 152" role="group" aria-label="달마다 거래 가격의 가운데값">${g}</svg><div class="rd">${pk >= 0 ? `<b>${mT(S.mon)}</b> ${say1(pk).map(esc).join(' · ')}` : '<span class="sub">그림을 누르면 그 달의 가격이 나와요.</span>'}</div>`;
+  const ks = [...new Set(ser.flatMap((s) => s.l.map((a) => mIx(a[0]))))].sort((a, b) => a - b), d = CH[id] = { ser, one, ks, first, w, L, T, B, x, xd, y, f }, pk = S.mon && ks.includes(mIx(S.mon)) ? mIx(S.mon) : -1;
+  g += `<g class="pk">${monMark(d, pk)}</g>`;
+  for (const k of ks) g += `<rect data-act="mon" data-v="${mKey(k)}" x="${f(x(k) - w / 2)}" y="0" width="${f(w)}" height="${B}" fill="transparent" role="button" tabindex="0" aria-label="${esc(mT(mKey(k)) + ' ' + ser.map((s) => `${one ? '' : s.n + ' '}${monSay(s, k)}`).join(', '))}"/>`;
+  return `<div class="ch" data-ch="${id}"><div class="rd">${monSum(d, pk)}</div><svg class="chart" viewBox="0 0 320 152" role="group" aria-label="달마다 거래 가격의 가운데값">${g}</svg><div class="ml">${monList(d, pk)}</div></div>`;
 }
+/* 그림에서 고른 달. 평균과 가운데값은 직거래를 빼고 낸다. 손을 댄 채 밀 때는 그림을 새로 만들지 않고 이 세 칸만 바꾼다(새로 만들면 누르고 있던 손가락을 놓친다) */
+const CH = {}, avg = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+const monOf = (s, k) => { const l = s.l.filter((a) => mIx(a[0]) === k).sort((a, b) => b[0] - a[0]), v = l.filter((a) => !a[3]).map((a) => a[1]); return { l, n: v.length, av: v.length ? eok(avg(v)) : '', md: v.length ? eok(med(v)) : '' }; };
+const monSay = (s, k) => { const q = monOf(s, k); return q.n ? `평균 ${q.av}, 가운데값 ${q.md} (${q.l.length}건)` : q.l.length ? `직거래 ${q.l.length}건` : '거래 없음'; };
+const monMark = (d, k) => (k < 0 ? '' : `<path d="M${d.f(d.x(k))} ${d.T}V${d.B}" stroke="#55607A" stroke-dasharray="3 3"/>` + d.ser.map((s) => { const q = monOf(s, k); return (d.one ? q.l.map((a) => `<circle cx="${d.f(d.xd(a[0]))}" cy="${d.f(d.y(a[1]))}" r="3" fill="${a[3] ? '#fff' : s.co}" stroke="${a[3] ? s.co : '#fff'}"/>`).join('') : '') + (q.n ? `<circle cx="${d.f(d.x(k))}" cy="${d.f(d.y(med(q.l.filter((a) => !a[3]).map((a) => a[1]))))}" r="5.5" fill="${s.co}" stroke="#fff" stroke-width="1.5"/>` : ''); }).join(''));
+function monSum(d, k) {
+  if (k < 0) return '<span class="sub">그림을 누른 채 옆으로 밀면 달마다 거래가 나와요.</span>';
+  const t = `<b>${mT(mKey(k))}</b>`, q = d.ser.map((s) => monOf(s, k));
+  if (d.one) return `<div>${t} <span class="sub">거래 ${q[0].l.length}건</span></div><div>${q[0].n ? `<b class="av">평균 ${q[0].av}</b> <span class="sub">가운데값 ${q[0].md}</span>` : '<span class="sub">직거래만 있어 평균을 내지 않았어요</span>'}</div>`;
+  return `<div>${t} <span class="sub">평균</span></div><div class="lg">${d.ser.map((s, i) => `<span>${no(CO.indexOf(s.co))}${q[i].n ? `<b>${q[i].av}</b>` : `<span class="sub">${q[i].l.length ? '직거래만' : '거래 없음'}</span>`}</span>`).join('')}</div>`;
+}
+function monList(d, k) {
+  if (k < 0) return '';
+  const q = d.ser.map((s) => monOf(s, k)), row = (a) => `<li><span class="sub">${+a[0].slice(4)}일</span> <b>${eok(a[1])}</b> <span class="sub">${a[2]}층${a[3] ? ' 직거래' : ''}</span></li>`, ul = (l) => `<ul>${l.map(row).join('')}</ul>`;
+  return (d.one ? ul(q[0].l) : `<div class="mc" style="grid-template-columns:repeat(${q.length},minmax(0,1fr))">${q.map((x, i) => `<div>${no(CO.indexOf(d.ser[i].co))}<span class="sub">${x.l.length ? x.l.length + '건' : '거래 없음'}</span>${ul(x.l)}</div>`).join('')}</div>`) + (q.some((x) => x.n && x.n < x.l.length) ? '<span class="sub">직거래는 평균과 가운데값에서 뺐어요.</span>' : '');
+}
+/* 그림 밀기. 손가락은 잠깐 누르고 있거나 옆으로 밀 때 고르기 시작한다. 위아래로 밀면 브라우저가 화면을 옮기고 pointercancel 을 보내므로 고르지 않는다(app.css 의 touch-action) */
+let CG = null, cgAt = 0;
+function monTo(g, px) {
+  if (!g.e.isConnected) return;
+  const d = CH[g.e.dataset.ch], b = g.e.querySelector('svg').getBoundingClientRect(), k = d.first + ((px - b.left) / b.width * 320 - d.L) / d.w - .5, n = d.ks.reduce((p, x) => (Math.abs(x - k) < Math.abs(p - k) ? x : p));
+  g.on = true; if (S.mon === mKey(n)) return;
+  S.mon = mKey(n); monPut(g.e, n);
+}
+function monPut(e, k) {
+  const d = CH[e.dataset.ch], l = e.querySelector('.ml'); e.querySelector('.pk').innerHTML = monMark(d, k); e.querySelector('.rd').innerHTML = monSum(d, k); l.innerHTML = monList(d, k);
+  if (CG) l.style.minHeight = (CG.h = Math.max(CG.h, l.offsetHeight)) + 'px';       // 미는 동안 목록이 줄었다 늘었다 해서 화면이 튀지 않게
+}
+document.addEventListener('pointerdown', (e) => {
+  const v = e.target.closest('svg.chart'); if (!v || !e.isPrimary || e.button) return;
+  const g = CG = { e: v.closest('.ch'), id: e.pointerId, x: e.clientX, y: e.clientY, was: S.mon, t: Date.now(), on: false, mv: false, h: 0 }; MV.ch = true;
+  if (e.pointerType === 'mouse') monTo(g, e.clientX); else g.w = setTimeout(() => { if (CG === g) monTo(g, g.x); }, 130);
+});
+document.addEventListener('pointermove', (e) => {
+  const g = CG; if (!g || e.pointerId !== g.id) return; const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+  if (dx > 5) g.mv = true; if (g.on || (dx > 5 && dx > dy)) monTo(g, e.clientX); else if (dy > 5) clearTimeout(g.w);
+});
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => {
+  const g = CG; if (!g || e.pointerId !== g.id) return; clearTimeout(g.w);
+  if (t === 'pointerup') { cgAt = Date.now(); monTo(g, e.clientX); if (!g.mv && g.was === S.mon && cgAt - g.t < 300) { S.mon = ''; monPut(g.e, -1); } }      // 고른 달을 짧게 다시 누르면 지운다
+  else if (g.on && !g.mv && g.was !== S.mon && Date.now() - g.t < 500 && g.e.isConnected) { S.mon = g.was; monPut(g.e, g.was ? mIx(g.was) : -1); }      // 잠깐 머물다 위아래로 민 것은 고른 것이 아니다. 오래 누르고 본 달은 남긴다
+  CG = null; MV.ch = false; g.e.querySelector('.ml').style.minHeight = '';
+});
+document.addEventListener('click', (e) => { if (Date.now() - cgAt < 500 && e.target.closest('svg.chart')) e.stopPropagation(); }, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('svg.chart')) e.preventDefault(); });
 const redrawTrade = () => { if (S.over) drawOver(); else drawScreen(); };
 const noDeals = '<div class="warn"><span>거래 전체 목록을 못 받았어요.</span><button class="link" data-act="redeal">다시 받기</button></div>';
 /* 같은 동에서 비슷한 넓이(전용 12㎡ 안쪽)의 전용 평당가와 견준다 */
@@ -1485,7 +1530,7 @@ ${P.av && !tr.some((x) => supOf(c.id, x)) ? '<span class="sub">이 단지는 공
 <div class="box" style="gap:0;padding:4px 14px" data-fd>${nc.gap === null ? '' : `<div class="fact"><span class="sub" style="white-space:nowrap">내 돈과 견주면</span><b class="${nc.gap < 0 ? 'lack' : 'left'}">${cashT(nc.gap)}</b></div>`}<div class="fact"><span class="sub" style="white-space:nowrap">필요한 내 돈</span><span><b>약 ${manT(nc.cash)}${lmOf() === 'max' ? '부터' : ''}</b><br><span class="sub">${lmOf() === 'max' ? '대출 최대' : '대출'} ${manT(nc.loan)}${lmOf() === 'max' ? '' : nc.cut ? ' (한도라서 여기까지)' : ` (한도 ${manT(nc.top)})`}<br>매달 약 ${payB(nc)}만 원씩 ${P.ly}년</span></span></div><div class="fact" style="border:0"><span class="sub" style="white-space:nowrap">살 때 더 드는 돈</span><span><b>약 ${manT(nc.sum)}</b><br><span class="sub">취득세 등 ${manT(nc.tax)}<br>중개보수 최대 ${manT(nc.fee)}</span></span></div></div>
 <span class="sub">대표 가격으로 사서 집이 한 채가 될 때예요. 이미 집이 있으면 세금이 커지고 대출이 안 될 수 있어요. 대출은 ${lv === 40 ? '규제지역이라 집값의 40%' : tight(c.gu) ? '생애최초라 집값의 70%' : '집값의 70%'}와 집값별 한도 안에서, 이자는 위에 적은 값으로 어림했어요. 소득과 다른 빚에 따라 더 적게 나올 수 있으니 은행에서 확인해 주세요.${fstT(r.won / 10000)}</span>
 <div class="row between"><h2>가격 흐름</h2>${rngB()}</div>
-${l ? `<div class="col" style="gap:4px"><b style="color:var(--navy)">${h.pct === null ? '거래가 적어 오르내림을 말하기 어려워요' : `최근 반년이 앞 반년보다 ${pctT(h.pct).replace('거의 그대로예요', '크게 다르지 않아요')}`}</b><span class="sub">${h.pct === null ? `앞 반년 ${h.n1}건, 최근 반년 ${h.n2}건` : `가운데값 ${eok(h.w1)}(${h.n1}건) → ${eok(h.w2)}(${h.n2}건)`}${top && dn >= 1 ? `. 지금 대표 가격은 받아 둔 ${span() > 12 ? `${span()}달` : '1년'} 중 가장 높았던 ${eok(top[1])}(${dayT(top[0])})보다 ${dn}% 낮아요` : ''}</span>${chart([{ n: c.s, co: CO[0], l }])}<span class="sub">점 하나가 거래 한 건이고, 선은 달마다의 가운데값이에요.</span></div>` : l === false ? noDeals : '<span class="sub">흐름을 받고 있어요.</span>'}
+${l ? `<div class="col" style="gap:4px"><b style="color:var(--navy)">${h.pct === null ? '거래가 적어 오르내림을 말하기 어려워요' : `최근 반년이 앞 반년보다 ${pctT(h.pct).replace('거의 그대로예요', '크게 다르지 않아요')}`}</b><span class="sub">${h.pct === null ? `앞 반년 ${h.n1}건, 최근 반년 ${h.n2}건` : `가운데값 ${eok(h.w1)}(${h.n1}건) → ${eok(h.w2)}(${h.n2}건)`}${top && dn >= 1 ? `. 지금 대표 가격은 받아 둔 ${span() > 12 ? `${span()}달` : '1년'} 중 가장 높았던 ${eok(top[1])}(${dayT(top[0])})보다 ${dn}% 낮아요` : ''}</span>${chart([{ n: c.s, co: CO[0], l }], 'd')}<span class="sub">점 하나가 거래 한 건이고, 선은 달마다의 가운데값이에요.</span></div>` : l === false ? noDeals : '<span class="sub">흐름을 받고 있어요.</span>'}
 ${vPeer(c, t)}
 ${vAlike(c, t)}
 <div class="col" style="gap:4px"><h2>계약 목록</h2><table class="dl"><thead><tr><th scope="col">계약일</th><th scope="col">가격</th><th scope="col">층</th><th scope="col">${P.av ? '공급' : '전용'}면적</th></tr></thead><tbody>${list.slice(0, S.dn).map((x) => `<tr><td>${dayT(x[0])}</td><td><b>${eok(x[1])}</b>${x[3] ? ' <span class="sub">직거래</span>' : ''}</td><td>${x[2]}층</td><td>${one(x)}</td></tr>`).join('')}</tbody></table>${list.length > S.dn ? `<button class="btn" data-act="dmore">더 보기 (${list.length - S.dn}건 남음)</button>` : ''}
