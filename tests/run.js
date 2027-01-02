@@ -79,11 +79,29 @@ const T = {
   async '지도 크게: 위아래를 접고, 단지를 누르면 정보만 나오며, 뒤로 가기로 되돌린다'(o) {
     const p = await o({ state: base(), key: 1 }); await ready(p); await tab(p, 'map'); await p.waitForFunction(() => K.map && LAB.size); await p.waitForTimeout(300);
     const look = () => p.evaluate(() => [$('#topbar').hidden, $('#panel').hidden, S.view]), h = () => p.evaluate(() => $('#map').clientHeight), ctr = () => p.evaluate(() => { const c = K.map.getCenter(); return [c.getLat().toFixed(4), c.getLng().toFixed(4), K.map.getLevel()]; });
-    const h0 = await h(), c0 = await ctr(); await p.click('[data-act=wide]'); await p.waitForTimeout(300);
-    assert.deepEqual(await look(), [true, true, 'map']); assert.equal(await h() - h0, 126); assert.deepEqual(await ctr(), c0); assert.equal(await p.evaluate(() => $('#ctl').hidden), true);
+    const h0 = await h(), c0 = await ctr(); await p.click('[data-act=wide]:visible'); await p.waitForTimeout(300);
+    assert.deepEqual(await look(), [true, true, 'map']); assert.equal(await h() - h0, 126 + 20); assert.deepEqual(await ctr(), c0); assert.equal(await p.evaluate(() => $('#ctl').hidden), true);
     await p.evaluate(() => ACT.lab([...AP.keys()][0])); assert.deepEqual(await look(), [true, false, 'map']); await p.click('[data-act=unsel]'); assert.deepEqual(await look(), [true, true, 'map']);
     await p.goBack(); await p.waitForTimeout(300); assert.deepEqual(await look(), [false, false, 'map']); assert.equal(await h(), h0);
-    await p.click('[data-act=wide]'); await p.click('[data-act=wide]'); assert.deepEqual(await look(), [false, false, 'map']); return p;
+    await p.click('[data-act=wide]:visible'); await p.click('[data-act=wide]:visible'); assert.deepEqual(await look(), [false, false, 'map']); return p;
+  },
+  async '크게 보기: 비교와 단지 화면도 메뉴를 접어 넓게 보고, 홈과 펴기는 늘 보인다'(o) {
+    const p = await o({ state: base(), key: 1 }); await ready(p); await p.setViewportSize({ width: 384, height: 725 }); await pick3(p);
+    const h = (q) => p.evaluate((x) => document.querySelector(x).clientHeight, q), fold = () => p.evaluate(() => $('#app').classList.contains('fold')), big = '[data-act=wide]:visible';
+    const a = await h('#screen .body'); await p.click(big); assert.ok(await h('#screen .body') - a >= 75); assert.match(await text(p, '#nav'), /메뉴 펴기/);
+    await p.evaluate(() => { $('#screen .body').scrollTop = 500; }); await p.waitForTimeout(50);
+    assert.ok(await p.evaluate(() => { const t = $('.cmp thead th').getBoundingClientRect(), b = $('#screen .body').getBoundingClientRect(); return Math.abs(t.top - b.top) < 2; }), '비교표의 이름 줄이 붙어 있어야 한다');
+    await p.click('.cmp thead button'); assert.equal(await p.evaluate(() => S.over), 'detail'); const d = await h('#over .body'); assert.ok(d > 725 * .75, `${d}px`);      // 접은 채로 단지를 열면 단지 화면도 넓다
+    await p.click('#nav [data-act=wide]'); assert.equal(await fold(), false); assert.ok(d - await h('#over .body') > 200); await p.click('#over ' + big); assert.equal(await fold(), true);
+    await p.goBack(); await p.waitForTimeout(200); assert.deepEqual([await p.evaluate(() => S.view + S.over), await fold()], ['cmp', true]);
+    await p.goBack(); await p.waitForTimeout(200); assert.deepEqual([await p.evaluate(() => S.view), await fold()], ['cmp', false]);      // 뒤로 가기는 먼저 메뉴를 편다
+    await p.click(big); await p.click('#nav [data-v=home]'); assert.deepEqual([await p.evaluate(() => S.view), await fold()], ['home', false]); await tab(p, 'rank'); assert.equal(await fold(), false);
+    await p.evaluate(() => view('home')); await p.evaluate(() => openDet(ranking().ok[0].c.id)); await p.click('#over ' + big); await p.goBack(); await p.waitForTimeout(200); assert.equal(await fold(), false); return p;
+  },
+  async '지도 보기 설정: 단추 하나에서 경사와 위성을 켜고, 켠 것이 있으면 단추에 표시한다'(o) {
+    const p = await o({ state: base(), key: 1 }); await ready(p); await tab(p, 'map'); await p.waitForFunction(() => K.map && LAB.size); await p.waitForTimeout(300); const on = () => p.evaluate(() => [S.hill, $('#lay').hidden, !!$('#ctl .on')]);
+    await p.click('[data-act=lay]'); await p.click('#lay [data-act=hill]'); assert.deepEqual(await on(), [true, true, true]); await p.click('[data-act=lay]'); await p.click('#lay [data-act=hill]'); assert.deepEqual(await on(), [false, true, false]);
+    await p.click('[data-act=lay]'); await p.evaluate(() => tapMap(K.map.getCenter())); assert.equal(await p.evaluate(() => $('#lay').hidden), true); await p.click('#topbar .cbar span'); assert.equal(await p.evaluate(() => S.view), 'cond'); return p;
   },
   async '조건을 바꾸면 추천 목록은 맨 위부터'(o) {
     const p = await o({ state: base() }); await ready(p); await tab(p, 'rank'); await p.evaluate(() => { $('#screen .body').scrollTop = 600; });
@@ -188,7 +206,7 @@ const T = {
   async '지도에서 맞는 곳만 보기: 조건 밖 이름표만 숨긴다'(o) {
     const p = await o({ state: base({ fl: { price: [0, 12], py: 0, hh: [300, 0], yr: 0 } }), key: 1 }); await ready(p); await p.evaluate(() => goArea(picks()[1])); await p.waitForSelector('.lb.out');
     const n = () => p.evaluate(() => [document.querySelectorAll('.lb.out').length, document.querySelectorAll('.lb:not(.out)').length]), a = await n();
-    await p.click('[data-act=only]'); const b = await n(); assert.equal(b[0], 0); assert.ok(b[1] >= a[1]); await p.click('[data-act=only]'); assert.deepEqual(await n(), a); return p;
+    await p.evaluate(() => $('#lay').hidden && ACT.lay()).then(() => p.click('#lay [data-act=only]')); const b = await n(); assert.equal(b[0], 0); assert.ok(b[1] >= a[1]); await p.evaluate(() => $('#lay').hidden && ACT.lay()).then(() => p.click('#lay [data-act=only]')); assert.deepEqual(await n(), a); return p;
   },
   async '한눈에 보기: 자료와 어긋나지 않는다'(o) {
     const p = await o({ state: base() }); await ready(p);
